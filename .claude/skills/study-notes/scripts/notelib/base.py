@@ -11,6 +11,10 @@ class NoOpenError(StorageError):
     """目標在標記 no open 的資料夾，依規則拒絕進入。"""
 
 
+class OutsideNotesError(StorageError):
+    """目標不在筆記根目錄底下，拒絕讀取。"""
+
+
 class StorageBackend:
     def add(
         self,

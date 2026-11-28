@@ -4,7 +4,7 @@ import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from .base import StorageBackend
+from .base import OutsideNotesError, StorageBackend
 from .common import ensure_folder_allowed, format_note, is_no_open, note_stem, sanitize_filename
 
 
@@ -14,6 +14,16 @@ class LocalStorageBackend(StorageBackend):
             ensure_folder_allowed(part)
         self.root_dir = root_dir
         self.root_dir.mkdir(parents=True, exist_ok=True)
+
+    def _read_file(self, path: Path) -> str:
+        """只讀筆記根目錄底下的檔案；以解析符號連結與 `..` 之後的實際位置判斷。"""
+        resolved = path.resolve()
+        for part in resolved.parts[:-1]:
+            ensure_folder_allowed(part)
+        if not resolved.is_relative_to(self.root_dir.resolve()):
+            raise OutsideNotesError(f"「{path}」不在筆記根目錄底下，未讀取")
+        with open(resolved, "r", encoding="utf-8") as f:
+            return f.read()
 
     def add(
         self,
@@ -112,10 +122,7 @@ class LocalStorageBackend(StorageBackend):
             ensure_folder_allowed(repo)
         target = Path(identifier)
         if target.exists() and target.is_file():
-            for part in target.resolve().parts[:-1]:
-                ensure_folder_allowed(part)
-            with open(target, "r", encoding="utf-8") as f:
-                return f.read()
+            return self._read_file(target)
 
         all_notes = self.list_notes(repo)
         for note in all_notes:
@@ -124,6 +131,5 @@ class LocalStorageBackend(StorageBackend):
                 or note["filename"].lower() == identifier.lower()
                 or identifier.lower() in note["filename"].lower()
             ):
-                with open(note["path"], "r", encoding="utf-8") as f:
-                    return f.read()
+                return self._read_file(Path(note["path"]))
         return None

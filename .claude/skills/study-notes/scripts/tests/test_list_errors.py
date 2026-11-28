@@ -72,7 +72,7 @@ def test_list_says_no_notes_only_when_query_succeeds(tmp_path):
 def test_read_by_file_id_still_works_when_listing_fails(tmp_path):
     res = _run(
         tmp_path, ["read", "FILEID", "--repo", "R"], FAIL,
-        export='echo "note body" > "$4"', info="""echo '{"name": "note", "parents": []}'""",
+        export='echo "note body" > "$4"', info="""echo '{"name": "note", "parents": ["ROOT"]}'""",
     )
 
     assert res.returncode == 0, res.stderr
