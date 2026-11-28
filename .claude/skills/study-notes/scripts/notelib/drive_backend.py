@@ -192,10 +192,12 @@ class GDriveCliStorageBackend(StorageBackend):
             folder_id = self._find_repo_folder(repo)
             target_folders = [(repo, folder_id)] if folder_id else []
         else:
-            # 遍歷所有 repo 資料夾以列出真正的筆記文件
+            # 根目錄的筆記，加上所有 repo 資料夾內的筆記
+            root_items = self._list_items(self.folder_id)
+            notes.extend(self._notes_in("根目錄", root_items))
             target_folders = [
                 (item.get("name"), item.get("id"))
-                for item in self._list_items(self.folder_id)
+                for item in root_items
                 if item.get("mimeType") == "application/vnd.google-apps.folder" and not is_no_open(item.get("name"))
             ]
 
@@ -206,14 +208,7 @@ class GDriveCliStorageBackend(StorageBackend):
 
     def search(self, query: str, repo: Optional[str] = None) -> List[Dict]:
         """依檔名搜尋筆記資料夾（根目錄與各 repo 子資料夾）；不搜尋 Drive 其他位置，也不建立資料夾。"""
-        if repo:
-            notes = self.list_notes(repo)
-        else:
-            root_items = self._list_items(self.folder_id)
-            notes = self._notes_in("根目錄", root_items)
-            for item in root_items:
-                if item.get("mimeType") == "application/vnd.google-apps.folder" and not is_no_open(item.get("name")):
-                    notes.extend(self._notes_in(item.get("name"), self._list_items(item.get("id"))))
+        notes = self.list_notes(repo)
 
         keyword = query.lower()
         results = [

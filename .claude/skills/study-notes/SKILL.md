@@ -64,7 +64,7 @@ python3 .claude/skills/study-notes/scripts/note.py add \
 - 查詢資料夾清單失敗時不會建立資料夾（避免產生同名資料夾）。查詢失敗時 `add`、帶 `--repo` 的 `list` 以 exit 1 結束；建立後拿不到資料夾 ID 時 `add` 以 exit 1 結束，不會改用根目錄。
 - `list` 查詢 Drive 清單失敗時以 exit 1 結束，不會顯示「沒有筆記」；`read` 清單查詢失敗時仍會嘗試用檔案 ID 讀取，讀不到才回報查詢錯誤。
 - `search` 查詢失敗時以 exit 1 結束，只有查詢成功且沒有結果才顯示未找到。
-- Drive 後端的 `search` 依檔名比對（不分大小寫），只找筆記根目錄與其下一層的專案資料夾；`--repo` 只找該專案資料夾。
+- Drive 後端的 `list`、`search`、依名稱 `read` 範圍相同：筆記根目錄（專案欄顯示「根目錄」）與其下一層的專案資料夾；`--repo` 只看該專案資料夾。`search` 依檔名比對（不分大小寫）。
 
 - 從檔案讀取長篇 Markdown 內容並轉為 Google 文件：
 ```bash
