@@ -109,7 +109,7 @@ def _local(tmp_path):
     return LocalStorageBackend(root), root, outside
 
 
-@pytest.mark.parametrize("via", ["absolute", "dotdot", "symlink_path", "symlink_name"])
+@pytest.mark.parametrize("via", ["absolute", "dotdot", "symlink_path"])
 def test_local_read_refuses_file_outside_root(tmp_path, via):
     from notelib.base import StorageError
 
@@ -120,11 +120,17 @@ def test_local_read_refuses_file_outside_root(tmp_path, via):
         "absolute": str(outside),
         "dotdot": str(root / "R" / ".." / ".." / "private.md"),
         "symlink_path": str(link),
-        "symlink_name": "linked.md",
     }[via]
 
     with pytest.raises(StorageError, match="不在筆記根目錄底下"):
         backend.read(identifier)
+
+
+def test_local_read_by_name_does_not_find_linked_file_outside_root(tmp_path):
+    backend, root, outside = _local(tmp_path)
+    (root / "R" / "linked.md").symlink_to(outside)
+
+    assert backend.read("linked.md") is None
 
 
 @pytest.mark.parametrize("by", ["path", "name"])
@@ -133,3 +139,49 @@ def test_local_read_inside_root_still_works(tmp_path, by):
     identifier = str(root / "R" / "inside.md") if by == "path" else "inside"
 
     assert backend.read(identifier) == "inside body"
+
+
+def test_local_list_and_search_skip_linked_file_outside_root(tmp_path):
+    backend, root, outside = _local(tmp_path)
+    (root / "R" / "linked.md").symlink_to(outside)
+
+    assert [n["filename"] for n in backend.list_notes()] == ["inside.md"]
+    assert backend.search("private") == []
+
+
+def test_local_list_and_search_skip_linked_folder_outside_root(tmp_path):
+    backend, root, outside = _local(tmp_path)
+    external = tmp_path / "external"
+    external.mkdir()
+    (external / "other.md").write_text("private body", encoding="utf-8")
+    (root / "Linked").symlink_to(external, target_is_directory=True)
+
+    assert [n["filename"] for n in backend.list_notes()] == ["inside.md"]
+    assert backend.list_notes("Linked") == []
+    assert backend.search("private") == []
+
+
+def test_local_repo_cannot_escape_root(tmp_path):
+    backend, _, _ = _local(tmp_path)
+
+    assert backend.list_notes("..") == []
+    assert backend.search("private", "..") == []
+
+
+def test_local_list_and_search_skip_linked_file_in_marked_folder(tmp_path):
+    # 目標在根目錄底下，但位於 no open 資料夾
+    backend, root, _ = _local(tmp_path)
+    locked = root / "Finance no open"
+    locked.mkdir()
+    (locked / "secret.md").write_text("secret body", encoding="utf-8")
+    (root / "R" / "shortcut.md").symlink_to(locked / "secret.md")
+
+    assert [n["filename"] for n in backend.list_notes()] == ["inside.md"]
+    assert backend.search("secret") == []
+
+
+def test_local_linked_file_inside_root_is_still_listed(tmp_path):
+    backend, root, _ = _local(tmp_path)
+    (root / "R" / "alias.md").symlink_to(root / "R" / "inside.md")
+
+    assert [n["filename"] for n in backend.list_notes()] == ["alias.md", "inside.md"]

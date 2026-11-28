@@ -15,12 +15,15 @@ class LocalStorageBackend(StorageBackend):
         self.root_dir = root_dir
         self.root_dir.mkdir(parents=True, exist_ok=True)
 
+    def _under_root(self, resolved: Path) -> bool:
+        return resolved.is_relative_to(self.root_dir.resolve())
+
     def _read_file(self, path: Path) -> str:
         """只讀筆記根目錄底下的檔案；以解析符號連結與 `..` 之後的實際位置判斷。"""
         resolved = path.resolve()
         for part in resolved.parts[:-1]:
             ensure_folder_allowed(part)
-        if not resolved.is_relative_to(self.root_dir.resolve()):
+        if not self._under_root(resolved):
             raise OutsideNotesError(f"「{path}」不在筆記根目錄底下，未讀取")
         with open(resolved, "r", encoding="utf-8") as f:
             return f.read()
@@ -60,13 +63,21 @@ class LocalStorageBackend(StorageBackend):
             target_dirs = [self.root_dir / sanitize_filename(repo)]
         else:
             target_dirs = [p for p in self.root_dir.iterdir() if not is_no_open(p.name) and p.is_dir()]
-        # 捷徑或符號連結指向 no open 資料夾也不進入
-        target_dirs = [p for p in target_dirs if not any(is_no_open(part) for part in p.resolve().parts)]
+        # 符號連結或 `..` 指向根目錄以外、或指向 no open 資料夾，也不進入
+        target_dirs = [
+            p
+            for p in target_dirs
+            if self._under_root(p.resolve()) and not any(is_no_open(part) for part in p.resolve().parts)
+        ]
 
         for r_dir in target_dirs:
             if not r_dir.exists():
                 continue
             for file_path in r_dir.glob("*.md"):
+                resolved = file_path.resolve()
+                # 檔案本身是連結時，依實際位置判斷
+                if not self._under_root(resolved) or any(is_no_open(part) for part in resolved.parts[:-1]):
+                    continue
                 try:
                     stat = file_path.stat()
                     notes.append(
