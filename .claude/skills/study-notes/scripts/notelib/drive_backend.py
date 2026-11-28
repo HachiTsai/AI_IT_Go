@@ -188,7 +188,9 @@ class GDriveCliStorageBackend(StorageBackend):
     def list_notes(self, repo: Optional[str] = None) -> List[Dict]:
         notes = []
         if repo:
-            target_folders = [(repo, self._get_or_create_repo_folder(repo))]
+            # 查詢指令不建立資料夾
+            folder_id = self._find_repo_folder(repo)
+            target_folders = [(repo, folder_id)] if folder_id else []
         else:
             # 遍歷所有 repo 資料夾以列出真正的筆記文件
             target_folders = [
@@ -205,8 +207,7 @@ class GDriveCliStorageBackend(StorageBackend):
     def search(self, query: str, repo: Optional[str] = None) -> List[Dict]:
         """依檔名搜尋筆記資料夾（根目錄與各 repo 子資料夾）；不搜尋 Drive 其他位置，也不建立資料夾。"""
         if repo:
-            folder_id = self._find_repo_folder(repo)
-            notes = self._notes_in(repo, self._list_items(folder_id)) if folder_id else []
+            notes = self.list_notes(repo)
         else:
             root_items = self._list_items(self.folder_id)
             notes = self._notes_in("根目錄", root_items)
