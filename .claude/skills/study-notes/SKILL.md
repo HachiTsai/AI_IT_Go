@@ -39,6 +39,13 @@ metadata:
 - `read` 直接給檔案 ID 時，先只查 metadata 逐層確認上層資料夾；在 no open 底下、無法確認或該 ID 是捷徑就不讀。
 - `--content-file`、`mermaid` 子指令讀取的是使用者指定的本機檔案，不在此檢查範圍。
 
+## 🔒 read 的範圍
+
+`read` 只讀筆記根目錄底下的檔案：
+
+- Drive 後端：直接給檔案 ID 時，往上查 metadata 必須走到筆記根目錄（可在任意深度），否則不讀；走到根目錄就停。捷徑不列入筆記清單，也不讀。
+- 本機後端：以解析符號連結與 `..` 之後的實際位置判斷，根目錄以外的路徑一律不讀。
+
 ## 🛠️ 常用指令
 
 腳本位置：`.claude/skills/study-notes/scripts/note.py`

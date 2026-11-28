@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from .base import NoOpenError, StorageBackend, StorageError
+from .base import NoOpenError, OutsideNotesError, StorageBackend, StorageError
 from .common import ensure_folder_allowed, format_note, is_no_open, note_stem, sanitize_filename
 
 # Google Workspace 原生 MIME 類型映射
@@ -22,6 +22,7 @@ WORKSPACE_TYPE_NAMES = {
     "application/vnd.google-apps.presentation": "Google Slide 📽️",
     "application/vnd.google-apps.folder": "Google Folder 📁",
 }
+SHORTCUT_MIME_TYPE = "application/vnd.google-apps.shortcut"
 
 
 def _extract_id(stdout: str) -> str:
@@ -166,11 +167,11 @@ class GDriveCliStorageBackend(StorageBackend):
 
     @staticmethod
     def _notes_in(repo: str, items: List[Dict]) -> List[Dict]:
-        """從資料夾內容挑出筆記（Google Workspace 文件與 .md），略過子資料夾與其他檔案。"""
+        """從資料夾內容挑出筆記（Google Workspace 文件與 .md），略過子資料夾、捷徑與其他檔案。"""
         notes = []
         for item in items:
             mime = item.get("mimeType", "")
-            if mime == "application/vnd.google-apps.folder":
+            if mime in ("application/vnd.google-apps.folder", SHORTCUT_MIME_TYPE):
                 continue
             if mime in WORKSPACE_TYPE_NAMES or item.get("name", "").endswith(".md"):
                 notes.append(
@@ -223,24 +224,33 @@ class GDriveCliStorageBackend(StorageBackend):
         return results
 
     def _ensure_readable(self, file_id: str) -> None:
-        """直接用 ID 讀取前，只查 metadata 逐層確認不在 no open 資料夾內；查不到就不讀。"""
-        pending, seen = [file_id], set()
+        """直接用 ID 讀取前，只查 metadata 往上逐層確認：位在筆記根目錄底下，且不在 no open 資料夾內。
+
+        走到根目錄就停，不查它與它以上的資料夾；任何一層查不到就不讀。
+        """
+        pending, seen, under_root = [file_id], set(), False
         while pending:
             current = pending.pop()
             if current in seen:
                 continue
             seen.add(current)
+            if current == self.folder_id and current != file_id:
+                under_root = True
+                continue
             res = self._run_gdrive(["readonly", "info", current, "--json"])
             try:
                 info = json.loads(res.stdout) if res.returncode == 0 else None
                 name = info["name"]
             except (ValueError, KeyError, TypeError):
                 raise StorageError(f"找不到筆記，或無法確認「{file_id}」的上層資料夾，未讀取：{res.stderr.strip()}")
-            if current == file_id and info.get("mimeType") == "application/vnd.google-apps.shortcut":
+            if current == file_id and info.get("mimeType") == SHORTCUT_MIME_TYPE:
                 raise StorageError(f"「{file_id}」是捷徑，無法確認目標位置，未讀取；請改用目標檔案的 ID")
             if current != file_id or info.get("mimeType") == "application/vnd.google-apps.folder":
                 ensure_folder_allowed(name)
             pending.extend(info.get("parents") or [])
+        if not under_root:
+            # 不列出上層資料夾名稱：根目錄以外的內容不屬於本工具
+            raise OutsideNotesError(f"「{file_id}」不在筆記根目錄底下，未讀取")
 
     def read(self, identifier: str, repo: Optional[str] = None) -> Optional[str]:
         if repo:
@@ -286,8 +296,8 @@ class GDriveCliStorageBackend(StorageBackend):
             try:
                 self._ensure_readable(file_id)
             except StorageError as exc:
-                # 清單查詢本身失敗時回報查詢錯誤；no open 的拒絕一律照實回報
-                if listing_error and not isinstance(exc, NoOpenError):
+                # 清單查詢本身失敗時回報查詢錯誤；已確認的拒絕（no open、根目錄以外）照實回報
+                if listing_error and not isinstance(exc, (NoOpenError, OutsideNotesError)):
                     raise listing_error from exc
                 raise
 
