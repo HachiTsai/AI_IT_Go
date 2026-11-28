@@ -18,14 +18,17 @@ class LocalStorageBackend(StorageBackend):
     def _under_root(self, resolved: Path) -> bool:
         return resolved.is_relative_to(self.root_dir.resolve())
 
-    def _read_file(self, path: Path) -> str:
-        """只讀筆記根目錄底下的檔案；以解析符號連結與 `..` 之後的實際位置判斷。"""
+    def _resolve_inside(self, path: Path, refused: str) -> Path:
+        """回傳解析符號連結與 `..` 之後的實際位置；在根目錄以外或 no open 資料夾內就拒絕。"""
         resolved = path.resolve()
         for part in resolved.parts[:-1]:
             ensure_folder_allowed(part)
         if not self._under_root(resolved):
-            raise OutsideNotesError(f"「{path}」不在筆記根目錄底下，未讀取")
-        with open(resolved, "r", encoding="utf-8") as f:
+            raise OutsideNotesError(f"「{path}」不在筆記根目錄底下，{refused}")
+        return resolved
+
+    def _read_file(self, path: Path) -> str:
+        with open(self._resolve_inside(path, "未讀取"), "r", encoding="utf-8") as f:
             return f.read()
 
     def add(
@@ -40,12 +43,13 @@ class LocalStorageBackend(StorageBackend):
     ) -> Tuple[str, str]:
         ensure_folder_allowed(repo)
         repo_dir = self.root_dir / sanitize_filename(repo)
-        repo_dir.mkdir(parents=True, exist_ok=True)
-
         clean_title = note_stem(category, title)
-
         filename = f"{clean_title}.md"
         target_path = repo_dir / filename
+        # 建立任何資料夾或檔案之前先確認實際寫入位置
+        self._resolve_inside(target_path, "未寫入")
+        repo_dir.mkdir(parents=True, exist_ok=True)
+
         formatted_content = format_note(repo, category, title, content, tags)
 
         with open(target_path, "w", encoding="utf-8") as f:

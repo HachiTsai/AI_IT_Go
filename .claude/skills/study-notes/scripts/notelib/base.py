@@ -12,7 +12,7 @@ class NoOpenError(StorageError):
 
 
 class OutsideNotesError(StorageError):
-    """目標不在筆記根目錄底下，拒絕讀取。"""
+    """目標不在筆記根目錄底下，拒絕讀取或寫入。"""
 
 
 class StorageBackend:
