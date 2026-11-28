@@ -68,12 +68,31 @@ def test_add_aborts_without_upload_when_folder_id_unavailable(tmp_path, mkdir_li
     assert res.stdout == ""
 
 
-def test_list_repo_reports_folder_error_without_traceback(tmp_path):
-    res, _ = _run(tmp_path, 'echo "permission denied" >&2; exit 1', ["list", "--repo", "R"])
+@pytest.mark.parametrize(
+    "cli_args",
+    [["list", "--repo", "R"], ["read", "some_title", "--repo", "R"]],
+    ids=["list", "read"],
+)
+def test_query_with_missing_repo_does_not_create_folder(tmp_path, cli_args):
+    _, calls = _run(tmp_path, 'echo "Created folder: R (ID: NEWFOLDER)"', cli_args)
+
+    assert not [c for c in calls if c.startswith("mutate")]
+
+
+def test_list_missing_repo_says_no_notes(tmp_path):
+    res, _ = _run(tmp_path, "exit 1", ["list", "--repo", "R"])
+
+    assert res.returncode == 0, res.stderr
+    assert "沒有筆記" in res.stdout
+
+
+def test_list_repo_reports_query_failure_without_traceback(tmp_path):
+    res, calls = _run(tmp_path, "exit 1", ["list", "--repo", "R"], ls_line='echo "permission denied" >&2; exit 1')
 
     assert res.returncode == 1
     assert "permission denied" in res.stderr
     assert "Traceback" not in res.stderr
+    assert not [c for c in calls if c.startswith("mutate")]
 
 
 @pytest.mark.parametrize(
