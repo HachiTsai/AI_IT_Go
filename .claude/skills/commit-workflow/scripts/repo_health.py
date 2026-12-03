@@ -79,6 +79,10 @@ def _board_rows(repo: Path, fetch=_gh_json, today: str = ""):
     讀取失敗時明講，不回傳空清單，避免看起來像沒有待辦。"""
     slug = _github_slug(repo)
     if not slug:
+        # 本機路徑（或沒有 origin）不需要公告欄；遠端網址但認不出 GitHub（例如代理位址）要明講，否則看起來像沒有待辦。
+        code, url = _run(["git", "remote", "get-url", "origin"], repo)
+        if code == 0 and re.match(r"(?!file:)[A-Za-z][\w+.-]*://|[\w.-]+@[\w.-]+:", url.strip()):
+            return [(WARN, "公告欄", f"origin 不是 GitHub 位址，待辦未列出：改用 GitHub 連接器查標籤 {BOARD_LABEL}")]
         return []
     issues = fetch(f"repos/{slug}/issues?state=open&labels={BOARD_LABEL}&per_page=100")
     if not isinstance(issues, list):

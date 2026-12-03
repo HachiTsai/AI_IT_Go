@@ -125,3 +125,14 @@ def test_sync_includes_board_rows(tmp_path, monkeypatch):
     a, b = _make_pair(tmp_path)
     monkeypatch.setattr(rh, "_board_rows", lambda repo: [(rh.WARN, "公告欄", "X")])
     assert (rh.WARN, "公告欄", "X") in rh.sync_repo(b)
+
+
+def test_board_rows_report_unrecognized_remote_url(tmp_path):
+    a, b = _make_pair(tmp_path)
+    for url in ("http://proxy@127.0.0.1:1234/git/o/r", "git@gitlab.example.com:o/r.git"):
+        _git(b, "remote", "set-url", "origin", url)
+        rows = rh._board_rows(b, fetch=lambda p: 1 / 0)
+        assert [(s, k) for s, k, _ in rows] == [(rh.WARN, "公告欄")]
+        assert "board-todo" in rows[0][2]
+    _git(b, "remote", "set-url", "origin", f"file://{tmp_path / 'remote.git'}")
+    assert rh._board_rows(b, fetch=lambda p: 1 / 0) == []
