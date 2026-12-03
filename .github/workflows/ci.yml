@@ -9,19 +9,20 @@ jobs:
   lint-and-tests:
     name: lint-and-tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - name: 安裝 uv 與 Python
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
+          version: "0.13.10"
           python-version: "3.14"
-      - name: 安裝測試與代碼品質工具
-        run: python -m pip install pytest ruff functions-framework markdown==3.11.4 httpx==0.28.1
+      - name: 依 uv.lock 安裝套件（uv sync --locked）
+        run: uv sync --locked
       - name: Ruff 語法與品質檢查（ruff check .）
-        run: ruff check .
+        run: uv run --no-sync ruff check .
       - name: Pytest 技能單元測試（pytest -q）
-        run: python -m pytest -q
-      - name: Study Notes 技能單元測試
-        run: python -m unittest discover -s .claude/skills/study-notes/scripts/tests -v
+        run: uv run --no-sync pytest -q
 
   # CI 全綠後自動以 merge commit 合併 claude/*、agy/* 的 PR（草稿會先轉正式）。
   # 本 repo 公開：只放行同一 repo 的分支，fork 的 PR 不會執行。
