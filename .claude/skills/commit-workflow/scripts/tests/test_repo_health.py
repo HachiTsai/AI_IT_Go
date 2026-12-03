@@ -78,3 +78,50 @@ def test_guards():
     assert rh.protected_branch_issue("feat") is None
     assert rh.claude_without_rules_warning([".claude/skills/a/x.py"])
     assert rh.claude_without_rules_warning([".claude/skills/a/x.py", ".claude/rules/r.md"]) is None
+
+
+# ── 公告欄待辦 ──────────────────────────────
+def test_board_rows_sorted_by_due_date_with_status(tmp_path):
+    a, b = _make_pair(tmp_path)
+    assert rh._board_rows(b, fetch=lambda p: 1 / 0) == []  # 非 GitHub repo 不呼叫 fetch
+    _git(b, "remote", "set-url", "origin", "https://github.com/o/r")
+    seen = []
+
+    def fetch(path):
+        seen.append(path)
+        return [
+            {"number": 12, "title": "[Claude][2026-12-05] 之後的事"},
+            {"number": 10, "title": "[agy][2026-11-30] 過期的事"},
+            {"number": 11, "title": "[Hachi][2026-12-02] 今天的事"},
+            {"number": 13, "title": "沒有照格式寫"},
+            {"number": 14, "title": "[Claude][2026-13-40] 不存在的日期"},
+            {"number": 15, "title": "[Claude][2026-12-01] 某個 PR", "pull_request": {}},
+        ]
+
+    rows = rh._board_rows(b, fetch=fetch, today="2026-12-02")
+    assert [(k, d) for _, k, d in rows] == [
+        ("公告欄", "【已逾期】#10 agy 2026-11-30：過期的事"),
+        ("公告欄", "【今天到期】#11 Hachi 2026-12-02：今天的事"),
+        ("公告欄", "【未到期】#12 Claude 2026-12-05：之後的事"),
+        ("公告欄", "【格式不符】#13 沒有照格式寫"),
+        ("公告欄", "【格式不符】#14 [Claude][2026-13-40] 不存在的日期"),
+    ]
+    assert seen == ["repos/o/r/issues?state=open&labels=board-todo&per_page=100"]
+
+
+def test_board_rows_report_read_failure_instead_of_looking_empty(tmp_path):
+    a, b = _make_pair(tmp_path)
+    _git(b, "remote", "set-url", "origin", "https://github.com/o/r")
+    assert rh._board_rows(b, fetch=lambda p: None) == [(rh.WARN, "公告欄", "讀取失敗，待辦未列出（檢查 gh 與網路）")]
+    assert rh._board_rows(b, fetch=lambda p: []) == []
+
+
+def test_board_today_uses_taipei_date():
+    utc = rh.dt.datetime(2026, 12, 1, 17, 30, tzinfo=rh.dt.timezone.utc)
+    assert rh._taipei_today(utc) == "2026-12-02"
+
+
+def test_sync_includes_board_rows(tmp_path, monkeypatch):
+    a, b = _make_pair(tmp_path)
+    monkeypatch.setattr(rh, "_board_rows", lambda repo: [(rh.WARN, "公告欄", "X")])
+    assert (rh.WARN, "公告欄", "X") in rh.sync_repo(b)

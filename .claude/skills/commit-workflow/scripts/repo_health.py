@@ -6,7 +6,9 @@
 """
 from __future__ import annotations
 
+import datetime as dt
 import importlib.metadata
+import json
 import re
 import subprocess
 import sys
@@ -44,7 +46,66 @@ def _req_name(spec: str) -> str:
     return _norm(re.split(r"[<>=!~;\[ ]", spec.strip(), maxsplit=1)[0])
 
 
+BOARD_LABEL = "board-todo"  # 公告欄待辦（公告欄父 Issue 的子 Issue）的標籤
+_BOARD_TITLE = re.compile(r"^\[(Claude|agy|Hachi)\]\[(\d{4}-\d{2}-\d{2})\]\s*(.+)$")
+_TAIPEI = dt.timezone(dt.timedelta(hours=8))
+
+
+def _github_slug(repo: Path) -> str:
+    """origin 是 github.com 才回傳 owner/repo；本機路徑或其他主機回傳空字串（不連網）。"""
+    code, url = _run(["git", "remote", "get-url", "origin"], repo)
+    m = re.search(r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$", url.strip()) if code == 0 else None
+    return f"{m.group(1)}/{m.group(2)}" if m else ""
+
+
+def _gh_json(path: str, timeout: int = 10):
+    """用 `gh api` 走 REST 讀取。讀不到回傳 None，不中止。"""
+    code, out = _run(["gh", "api", path], timeout=timeout)
+    if code != 0:
+        return None
+    try:
+        return json.loads(out)
+    except ValueError:
+        return None
+
+
+def _taipei_today(now=None) -> str:
+    """雲端時區是 UTC，到期日一律以台北日期判斷。"""
+    return (now or dt.datetime.now(dt.timezone.utc)).astimezone(_TAIPEI).date().isoformat()
+
+
+def _board_rows(repo: Path, fetch=_gh_json, today: str = ""):
+    """列出公告欄未關閉的待辦，依到期日排序。只讀。
+    讀取失敗時明講，不回傳空清單，避免看起來像沒有待辦。"""
+    slug = _github_slug(repo)
+    if not slug:
+        return []
+    issues = fetch(f"repos/{slug}/issues?state=open&labels={BOARD_LABEL}&per_page=100")
+    if not isinstance(issues, list):
+        return [(WARN, "公告欄", "讀取失敗，待辦未列出（檢查 gh 與網路）")]
+    today = today or _taipei_today()
+    dated, bad = [], []
+    for it in [i for i in issues if "pull_request" not in i]:
+        title = it.get("title") or ""
+        m = _BOARD_TITLE.match(title)
+        try:
+            due = dt.date.fromisoformat(m.group(2)).isoformat() if m else ""
+        except ValueError:
+            due = ""
+        if not due:
+            bad.append((WARN, "公告欄", f"【格式不符】#{it['number']} {title[:60]}"))
+            continue
+        state = "已逾期" if due < today else "今天到期" if due == today else "未到期"
+        dated.append((due, it["number"], (WARN, "公告欄", f"【{state}】#{it['number']} {m.group(1)} {due}：{m.group(3)[:60]}")))
+    return [row for _, _, row in sorted(dated)] + bad
+
+
 def sync_repo(repo: Path = Path("."), default: str = "main", fetch_only: bool = False):
+    """安全拉取後附上公告欄未關閉待辦。"""
+    return _sync_git(repo, default=default, fetch_only=fetch_only) + _board_rows(repo)
+
+
+def _sync_git(repo: Path, default: str = "main", fetch_only: bool = False):
     """fetch 後只做 --ff-only 快轉；絕不 rebase、reset、force，也不覆蓋未提交變更。"""
     code, o = _run(["git", "fetch", "--prune", "origin"], repo, timeout=180)
     if code != 0:
