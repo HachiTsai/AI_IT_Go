@@ -135,6 +135,7 @@ Co-Authored-By: Claude <noreply@anthropic.com>
 
 ## 變更紀錄
 
+- **2026.12.03**：`--sync` 遇到認不出 GitHub 的遠端網址時提示改用連接器查公告欄，不再靜默略過。
 - **2026.12.03**：`--sync` 最後列出公告欄（標籤 `board-todo`）未關閉待辦，依台北日期標示逾期；讀取失敗時明講。規則見 `.claude/rules/project-workflow.md` 第 4 節。
 
 - **2026.10.14.1**：新增 `scripts/committer.py` 與 `scripts/tests/`。
