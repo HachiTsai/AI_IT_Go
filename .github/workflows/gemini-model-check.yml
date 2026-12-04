@@ -1,7 +1,7 @@
-name: Gemini 模型每月重測
+name: Gemini 模型每月清單
 
-# 每月 25 日台北 10:00（UTC 02:00）重測，並可手動觸發。
-# 修改本檔或腳本的 PR 只做 dry run：驗證金鑰與 models.list，不呼叫 generateContent（避免花費）。
+# 每月 25 日台北 10:00（UTC 02:00）更新可用模型清單，並可手動觸發。只呼叫 models.list，不消耗 token。
+# 修改本檔或腳本的 PR 只做 dry run：取得清單並產生內容，不寫入 repo 或 issue。
 on:
   schedule:
     - cron: "0 2 25 * *"
@@ -20,22 +20,34 @@ concurrency:
   group: gemini-model-check-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  # 公告欄 #65 下的長期追蹤子議題
+  TRACKING_ISSUE: "72"
+
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
-      - name: 重測 23 個模型（PR 只做 dry run）
+      - name: 取得模型清單（PR 只做 dry run）
+        id: list
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_BODY_FILE: ${{ runner.temp }}/gemini-body.md
           GITHUB_COMMENT_FILE: ${{ runner.temp }}/gemini-comment.md
         run: python scripts/gemini_model_check.py ${{ github.event_name == 'pull_request' && '--dry-run' || '' }}
-      - name: 開 PR 交給 Claude 審核
+      - name: 覆蓋追蹤子議題本文
         if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh issue edit "$TRACKING_ISSUE" --body-file "${{ runner.temp }}/gemini-body.md"
+      - name: 開 PR 交給 Claude 審核
+        id: pr
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && steps.list.outcome == 'success' }}
         env:
           # 預設 GITHUB_TOKEN 不能開 PR（repo 設定未開放），改用 PAT；PAT 開的 PR 也會觸發 CI
           GH_TOKEN: ${{ secrets.AUTO_MERGE_PAT || github.token }}
@@ -46,13 +58,23 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$BRANCH"
           git add knowledge/raw data
-          git commit -m "docs(knowledge): Gemini 模型重測結果 ${DATE}" -m "由 GitHub Actions 自動產生（回報在 issue #23）。"
+          git commit -m "docs(knowledge): Gemini 模型清單 ${DATE}" -m "由 GitHub Actions 自動產生（追蹤 issue #${TRACKING_ISSUE}）。"
           git push -u origin "$BRANCH"
-          gh pr create --base main --head "$BRANCH" \
-            --title "Gemini 模型重測結果 ${DATE}" \
-            --body "由 GitHub Actions 自動產生（回報在 issue #23）。待 Claude 審核：更新 knowledge/wiki/gemini-models.md 與 Drive 文件 gemini-model-check，推送後 CI 會在本 PR 執行。"
-      - name: 在 issue #23 回報結果
-        if: github.event_name != 'pull_request'
+          URL=$(gh pr create --base main --head "$BRANCH" \
+            --title "Gemini 模型清單 ${DATE}" \
+            --body "由 GitHub Actions 自動產生（追蹤 issue #${TRACKING_ISSUE}）。待 Claude 審核：更新 knowledge/wiki/gemini-models.md 與 Drive 文件 gemini-model-check，推送後 CI 會在本 PR 執行。")
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+      - name: 在追蹤子議題追加摘要留言
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && steps.list.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh issue comment 23 --body-file "${{ runner.temp }}/gemini-comment.md"
+          PR_URL: ${{ steps.pr.outputs.url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          FILE="${{ runner.temp }}/gemini-comment.md"
+          if [ -n "$PR_URL" ]; then
+            echo "- 對應 PR：$PR_URL" >> "$FILE"
+          else
+            echo "- ⚠️ PR 開立失敗，見執行紀錄：$RUN_URL" >> "$FILE"
+          fi
+          gh issue comment "$TRACKING_ISSUE" --body-file "$FILE"

@@ -1,15 +1,16 @@
-"""Gemini 模型每月重測（結果回報在 GitHub issue #23）。
+"""Gemini 可用模型每月清單（回報在公告欄的長期追蹤子議題，編號見 workflow 的 TRACKING_ISSUE）。
 
-對固定的一批文字與影像模型各做一次最小 generateContent（只確認有回應，不生成圖片），與上次可見模型清單比較，
-寫出 knowledge/raw 來源檔，並把留言內容寫到 GITHUB_COMMENT_FILE 指定的檔案（由 Actions 貼到 issue #23）。只用標準函式庫。
+只呼叫 models.list，不呼叫 generateContent（不消耗 token），與上次清單比較後寫出 knowledge/raw 來源檔，
+並產生子議題本文與摘要留言。清單只代表金鑰看得到模型，不代表實際呼叫會成功。只用標準函式庫。
 
 環境變數：
 - GEMINI_API_KEY（或 Gemini_API）：Gemini 金鑰，必填
-- GITHUB_COMMENT_FILE：選填，留言內容（Markdown）的輸出路徑
+- GITHUB_BODY_FILE：選填，子議題本文（Markdown）的輸出路徑
+- GITHUB_COMMENT_FILE：選填，摘要留言（Markdown）的輸出路徑
 
 用法：
-    python scripts/gemini_model_check.py --dry-run   # 只驗證金鑰與 models.list，不呼叫 generateContent
-    python scripts/gemini_model_check.py             # 寫檔並產生留言內容
+    python scripts/gemini_model_check.py --dry-run   # 取得清單並產生內容，不寫入 repo
+    python scripts/gemini_model_check.py             # 寫入 knowledge/raw 與 data，並產生內容
 """
 
 from __future__ import annotations
@@ -19,7 +20,6 @@ import datetime as dt
 import json
 import os
 import sys
-import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -30,21 +30,7 @@ RAW_DIR = ROOT / "knowledge" / "raw"
 API = "https://generativelanguage.googleapis.com/v1beta"
 TZ = dt.timezone(dt.timedelta(hours=8))
 
-TEXT_MODELS = [
-    "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash",
-    "gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-3.1-flash-lite",
-    "gemini-3.1-pro-preview", "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite",
-    "gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-pro-latest",
-    "gemini-flash-latest",
-]
-IMAGE_MODELS = [
-    "gemini-3.1-flash-image", "gemini-3.1-flash-image-preview", "gemini-3-pro-image-preview",
-    "gemini-3-pro-image", "nano-banana-pro-preview", "gemini-2.5-flash-image",
-    "gemini-nano-banana-2.1",
-]
-# 只確認模型有回應，不要求生成圖片，並限制輸出長度以壓低費用
-PROMPT = "Reply with exactly one word: OK"
-MAX_OUTPUT_TOKENS = 8
+NOTICE = "本清單只取自 `models.list`，沒有實際呼叫任何模型；列出不代表呼叫一定成功。"
 
 
 def _request(url: str, *, data: dict | None = None, headers: dict | None = None, timeout: int = 120):
@@ -82,45 +68,6 @@ def list_models(key: str) -> tuple[list[str], list[str]]:
             return sorted(visible), sorted(generate)
 
 
-def check_model(key: str, model: str, kind: str) -> dict:
-    data = {
-        "contents": [{"parts": [{"text": PROMPT}]}],
-        "generationConfig": {"maxOutputTokens": MAX_OUTPUT_TOKENS},
-    }
-    if kind == "image":
-        # 影像模型也只要求文字回覆，不生成圖片
-        data["generationConfig"]["responseModalities"] = ["TEXT"]
-    result: dict = {}
-    for attempt in range(3):
-        status, payload = _request(f"{API}/models/{model}:generateContent", data=data,
-                                   headers={"x-goog-api-key": key})
-        result = evaluate(model, kind, status, payload)
-        # 成功、或非暫時性錯誤（4xx 且非 429）就停
-        if result["ok"] or (status != 200 and status < 500 and status != 429):
-            break
-        time.sleep(5 * (attempt + 1))
-    return result
-
-
-def evaluate(model: str, kind: str, status: int, payload: dict) -> dict:
-    """HTTP 200 且有候選回應即視為可用（純函式，供測試）。"""
-    result = {"model": model, "kind": kind, "status": status, "ok": False, "note": ""}
-    if status != 200:
-        result["note"] = payload.get("error", {}).get("message", "")[:120]
-        return result
-    candidates = payload.get("candidates", [])
-    parts = [p for c in candidates for p in c.get("content", {}).get("parts", [])]
-    text = "".join(p.get("text", "") for p in parts).strip()
-    result["ok"] = bool(candidates)
-    if text:
-        result["note"] = f"有回應：{text[:20]}"
-    elif candidates:
-        result["note"] = f"有回應（{candidates[0].get('finishReason', '無文字')}）"
-    else:
-        result["note"] = "沒有回應"
-    return result
-
-
 def compare(previous: dict, visible: list[str], generate: list[str]) -> dict:
     prev_visible = set(previous.get("visible", []))
     return {
@@ -132,53 +79,55 @@ def compare(previous: dict, visible: list[str], generate: list[str]) -> dict:
     }
 
 
-def render_markdown(date: str, results: list[dict], visible: list[str], generate: list[str], diff: dict) -> str:
-    ok = sum(r["ok"] for r in results)
-    lines = [
-        f"# Gemini 金鑰可用模型檢查（{date}）",
-        "",
-        "- 執行者：GitHub Actions（scripts/gemini_model_check.py，金鑰未寫入本檔）",
-        f"- 測試方式：`models.list` 取得清單後，對同一批 {len(results)} 個文字與影像模型各做一次最小 `generateContent` 呼叫，只確認有回應（影像模型不生成圖片，輸出上限 {MAX_OUTPUT_TOKENS} tokens）",
-        "",
-        "## 結果",
-        "",
-        f"合計測試 {len(results)} 個，可用 {ok} 個，失敗 {len(results) - ok} 個。",
-        "",
-        "| 模型 | 類型 | 結果 | HTTP | 說明 |",
-        "| :--- | :--- | :--- | :--- | :--- |",
-    ]
-    for r in results:
-        kind = "文字" if r["kind"] == "text" else "影像"
-        note = r["note"].replace("|", "/").replace("\n", " ")
-        lines.append(f"| `{r['model']}` | {kind} | {'可用' if r['ok'] else '失敗'} | {r['status']} | {note} |")
-    lines += ["", f"## 與 {diff['prev_date'] or '上次'} 紀錄比較", ""]
+def list_section(visible: list[str], generate: list[str], diff: dict) -> list[str]:
+    """本次變更與完整清單（本文與來源檔共用，純函式）。"""
+    lines = [f"金鑰可見 {len(visible)} 個模型，其中 {len(generate)} 個支援 `generateContent`。", "", NOTICE, ""]
+    lines += [f"## 與 {diff['prev_date'] or '上次'} 紀錄比較", ""]
     if diff["prev_visible_count"]:
         lines.append(f"- 金鑰可見模型由 {diff['prev_visible_count']} 個變為 {len(visible)} 個，"
                      f"支援 `generateContent` 的由 {diff['prev_generate_count']} 個變為 {len(generate)} 個。")
         lines.append("- 新增可見：" + ("、".join(f"`{m}`" for m in diff["added"]) or "無") + "。")
         lines.append("- 不再出現：" + ("、".join(f"`{m}`" for m in diff["removed"]) or "無") + "。")
     else:
-        lines.append(f"- 沒有上次的可見模型清單，本次可見 {len(visible)} 個，支援 `generateContent` 的 {len(generate)} 個。")
-    lines += ["", "## 附錄：支援 generateContent 的模型", ""]
-    lines += [f"- `{m}`" for m in generate]
-    return "\n".join(lines) + "\n"
+        lines.append("- 沒有上次的可見模型清單。")
+    supported = set(generate)
+    lines += ["", "## 所有可見模型", "", "| 模型 | generateContent |", "| :--- | :--- |"]
+    lines += [f"| `{m}` | {'支援' if m in supported else '—'} |" for m in visible]
+    return lines
 
 
-def issue_comment(date: str, results: list[dict], visible: list[str], generate: list[str], diff: dict) -> str:
-    """貼到 GitHub issue #23 的 Markdown 留言。"""
-    ok = sum(r["ok"] for r in results)
-    failed = [r["model"] for r in results if not r["ok"]]
-    rows = [
-        f"#### {date} 重測結果（執行者：GitHub Actions）",
+def render_markdown(date: str, visible: list[str], generate: list[str], diff: dict) -> str:
+    """knowledge/raw 的來源檔。"""
+    lines = [
+        f"# Gemini 金鑰可用模型清單（{date}）",
         "",
-        f"- 測試 {len(results)} 個模型，{ok} 個可用，失敗 {len(results) - ok} 個"
-        + (f"：{', '.join(failed)}" if failed else "") + "。",
+        "- 執行者：GitHub Actions（scripts/gemini_model_check.py，金鑰未寫入本檔）",
+        "",
+    ]
+    return "\n".join(lines + list_section(visible, generate, diff)) + "\n"
+
+
+def issue_body(date: str, visible: list[str], generate: list[str], diff: dict) -> str:
+    """覆蓋長期追蹤子議題的本文。"""
+    lines = [
+        "> 本文由 `gemini-model-check.yml` 每月 25 日自動產生，手動修改會被覆蓋。歷次摘要見留言。",
+        "",
+        f"**最後更新：{date}**",
+        "",
+    ]
+    return "\n".join(lines + list_section(visible, generate, diff)) + "\n"
+
+
+def issue_comment(date: str, visible: list[str], generate: list[str], diff: dict) -> str:
+    """追加到長期追蹤子議題的摘要留言。"""
+    rows = [
+        f"#### {date} 模型清單（執行者：GitHub Actions）",
+        "",
         f"- 金鑰可見 {len(visible)} 個模型，其中 {len(generate)} 個支援 generateContent。",
     ]
     if diff["prev_visible_count"]:
         rows.append("- 新增可見：" + (", ".join(diff["added"]) or "無"))
         rows.append("- 不再出現：" + (", ".join(diff["removed"]) or "無"))
-    rows.append("- 完整結果：knowledge/raw 新增的 gemini-model-check 檔（PR 待 Claude 審核並同步 wiki 與 Drive）")
     return "\n".join(rows) + "\n"
 
 
@@ -194,7 +143,7 @@ def raw_path(raw_dir: Path, date: str) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--dry-run", action="store_true", help="只驗證金鑰與 models.list，不呼叫 generateContent")
+    parser.add_argument("--dry-run", action="store_true", help="取得清單並產生內容，不寫入 repo")
     parser.add_argument("--date", default=dt.datetime.now(TZ).date().isoformat())
     args = parser.parse_args(argv)
 
@@ -204,37 +153,37 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     visible, generate = list_models(key)
-    if args.dry_run:
-        # dry run 只驗證金鑰與 models.list，不呼叫 generateContent，避免消耗付費額度
-        missing = [m for m in TEXT_MODELS + IMAGE_MODELS if m not in generate]
-        print(f"dry run：可見 {len(visible)}，generateContent {len(generate)}；測試清單中不可用：{missing or '無'}")
-        return 0
-    results = [check_model(key, m, "text") for m in TEXT_MODELS]
-    results += [check_model(key, m, "image") for m in IMAGE_MODELS]
+    if not visible:
+        # 空清單多半是 API 異常，中止以免覆蓋既有紀錄
+        raise RuntimeError("models.list 回傳空清單")
     previous = json.loads(STATE_FILE.read_text(encoding="utf-8")) if STATE_FILE.is_file() else {}
     diff = compare(previous, visible, generate)
-
-    ok = sum(r["ok"] for r in results)
-    print(f"可用 {ok}/{len(results)}；可見 {len(visible)}，generateContent {len(generate)}")
+    print(f"可見 {len(visible)}，generateContent {len(generate)}")
     print(f"新增：{diff['added']}；不再出現：{diff['removed']}")
-    for r in results:
-        if not r["ok"]:
-            print(f"失敗：{r['model']} HTTP {r['status']} {r['note']}")
 
+    outputs = {
+        "GITHUB_BODY_FILE": issue_body(args.date, visible, generate, diff),
+        "GITHUB_COMMENT_FILE": issue_comment(args.date, visible, generate, diff),
+    }
+    for env, text in outputs.items():
+        path = os.environ.get(env)
+        if path:
+            Path(path).write_text(text, encoding="utf-8")
+            print(f"已寫入 {env}")
+    report = render_markdown(args.date, visible, generate, diff)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as fh:
-            fh.write(render_markdown(args.date, results, visible, generate, diff))
+            fh.write(report)
+    if args.dry_run:
+        return 0
+
     out = raw_path(RAW_DIR, args.date)
-    out.write_text(render_markdown(args.date, results, visible, generate, diff), encoding="utf-8")
+    out.write_text(report, encoding="utf-8")
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     STATE_FILE.write_text(json.dumps({"date": args.date, "visible": visible, "generate": generate},
                                      ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"已寫入 {out.relative_to(ROOT)}")
-    comment_file = os.environ.get("GITHUB_COMMENT_FILE")
-    if comment_file:
-        Path(comment_file).write_text(issue_comment(args.date, results, visible, generate, diff), encoding="utf-8")
-        print(f"已寫入留言內容 {comment_file}")
+    print(f"已寫入 {out.name}")
     return 0
 
 
