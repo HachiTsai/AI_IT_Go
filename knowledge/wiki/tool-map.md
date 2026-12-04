@@ -1,7 +1,7 @@
 ---
 title: 常用工具地圖（備份）
 sources: []
-updated: 2026-11-25
+updated: 2026-12-04
 ---
 
 # 常用工具地圖（備份）
@@ -17,7 +17,7 @@ updated: 2026-11-25
 | Google Drive／Docs／Sheets／Slides | 文件與協作 | Drive 儲存與 Docs 摘要，輸出一律用 Google 原生文件 | 可連 | 實測 | HAC-20 |
 | Notion | 文件與協作 | 個人筆記，與 Confluence 重疊 | 可連 | 推論 | HAC-24 |
 | Slack | 文件與協作 | 自動化通知、搜尋討論 | 可連 | 推論 | HAC-25 |
-| Gemini API | AI 與資料 | 模型呼叫、每月重測（見 [[gemini-models]]） | 可連，有每月支出上限 | 實測 | HAC-21 |
+| Gemini API | AI 與資料 | 模型呼叫、每月列可用清單（見 [[gemini-models]]） | 可連，有每月支出上限 | 實測 | HAC-21 |
 | Gemini Notebook (NotebookLM) MCP | AI 與資料 | 建立筆記本與匯入來源（搭配 `scripts/google_news_digest.py`，見 [[google-news-antigravity]]） | 可連（無刪除 API） | 實測 | HAC-32 |
 | GCP／BigQuery | AI 與資料 | 資料查詢、免費額度內小型服務（見 [[gcp-free-tier]]） | 部分可用 | 推論 | HAC-22 |
 | Figma | 設計 | 設計轉程式碼、Code Connect、FigJam | 可連，權限受限 | 推論 | HAC-17 |
