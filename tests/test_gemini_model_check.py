@@ -22,9 +22,8 @@ def test_compare_without_previous():
     assert diff["added"] == [] and diff["removed"] == []
 
 
-@pytest.mark.parametrize("render", [g.render_markdown, g.issue_body])
-def test_full_list_marks_generate_content(render):
-    text = render("2026-12-25", VISIBLE, GENERATE, g.compare(PREV, VISIBLE, GENERATE))
+def test_full_list_marks_generate_content():
+    text = g.issue_body("2026-12-25", VISIBLE, GENERATE, g.compare(PREV, VISIBLE, GENERATE))
     assert "| `embed` | — |" in text and "| `new` | 支援 |" in text
     assert "沒有實際呼叫任何模型" in text
     assert "新增可見：`embed`、`new`" in text and "不再出現：`old`" in text
@@ -42,6 +41,17 @@ def test_issue_comment_is_summary_only():
     assert "新增可見：embed, new" in comment and "| `keep`" not in comment
 
 
+def test_parse_previous_round_trips_issue_body():
+    body = g.issue_body("2026-12-25", VISIBLE, GENERATE, g.compare(PREV, VISIBLE, GENERATE))
+    expected = {"date": "2026-12-25", "visible": VISIBLE, "generate": GENERATE}
+    assert g.parse_previous(body) == expected
+    assert g.parse_previous(body.replace("\n", "\r\n")) == expected
+
+
+def test_parse_previous_without_list():
+    assert g.parse_previous("首次內容建立中") == {}
+
+
 def _fake_api(monkeypatch, models):
     calls = []
 
@@ -51,42 +61,26 @@ def _fake_api(monkeypatch, models):
 
     monkeypatch.setattr(g, "_request", request)
     monkeypatch.setenv("GEMINI_API_KEY", "test")
+    for env in ("PREVIOUS_BODY_FILE", "GITHUB_BODY_FILE", "GITHUB_COMMENT_FILE", "GITHUB_STEP_SUMMARY"):
+        monkeypatch.delenv(env, raising=False)
     return calls
 
 
-def test_main_only_calls_models_list(monkeypatch, tmp_path):
+def test_main_compares_with_previous_body(monkeypatch, tmp_path):
     calls = _fake_api(monkeypatch, [{"name": "models/a", "supportedGenerationMethods": ["generateContent"]}])
-    monkeypatch.setattr(g, "ROOT", tmp_path)
-    monkeypatch.setattr(g, "STATE_FILE", tmp_path / "data" / "state.json")
-    monkeypatch.setattr(g, "RAW_DIR", tmp_path)
+    previous = tmp_path / "previous.md"
+    previous.write_text(g.issue_body("2026-11-25", ["old"], [], g.compare({}, ["old"], [])), encoding="utf-8")
+    monkeypatch.setenv("PREVIOUS_BODY_FILE", str(previous))
     monkeypatch.setenv("GITHUB_BODY_FILE", str(tmp_path / "body.md"))
     monkeypatch.setenv("GITHUB_COMMENT_FILE", str(tmp_path / "comment.md"))
-    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     assert g.main(["--date", "2026-12-25"]) == 0
     assert calls and not any("generateContent" in url for url in calls)
-    assert (tmp_path / "gemini-model-check-2026-12-25.md").is_file()
-    assert (tmp_path / "body.md").is_file() and (tmp_path / "comment.md").is_file()
-
-
-def test_dry_run_renders_without_writing_repo(monkeypatch, tmp_path):
-    _fake_api(monkeypatch, [{"name": "models/a"}])
-    monkeypatch.setattr(g, "STATE_FILE", tmp_path / "data" / "state.json")
-    monkeypatch.setattr(g, "RAW_DIR", tmp_path / "raw")
-    monkeypatch.setenv("GITHUB_BODY_FILE", str(tmp_path / "body.md"))
-    monkeypatch.delenv("GITHUB_COMMENT_FILE", raising=False)
-    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
-    assert g.main(["--dry-run"]) == 0
-    assert (tmp_path / "body.md").is_file()
-    assert not (tmp_path / "raw").exists() and not (tmp_path / "data").exists()
+    assert "與 2026-11-25 紀錄比較" in (tmp_path / "body.md").read_text(encoding="utf-8")
+    comment = (tmp_path / "comment.md").read_text(encoding="utf-8")
+    assert "新增可見：a" in comment and "不再出現：old" in comment
 
 
 def test_empty_list_does_not_overwrite(monkeypatch):
     _fake_api(monkeypatch, [])
     with pytest.raises(RuntimeError):
-        g.main(["--dry-run"])
-
-
-def test_raw_path_does_not_overwrite(tmp_path):
-    assert g.raw_path(tmp_path, "2026-11-25").name == "gemini-model-check-2026-11-25.md"
-    (tmp_path / "gemini-model-check-2026-11-25.md").write_text("x")
-    assert g.raw_path(tmp_path, "2026-11-25").name == "gemini-model-check-2026-11-25-2.md"
+        g.main([])

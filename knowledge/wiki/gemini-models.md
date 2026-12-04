@@ -10,7 +10,7 @@ updated: 2026-12-04
 
 # Gemini 模型可用性
 
-自 2026-12-04 起，每月 25 日由 GitHub Actions 只以 `models.list` 列出可見模型，不再逐一實測；最新清單在 issue #72（掛在公告欄 #65 下）。清單上有不代表呼叫一定成功。最後一次實測是 2026-11-25，紀錄如下。與 GCP 費用相關的限制見 [[gcp-free-tier]]。
+自 2026-12-04 起，每月 25 日由 GitHub Actions 只以 `models.list` 列出可見模型，不再逐一實測；最新清單在 issue #72（掛在公告欄 #65 下）。清單上有不代表呼叫一定成功。清單只放在 #72，不再存入 repo，Drive 的 `gemini-model-check` 副本也停止更新。最後一次實測是 2026-11-25，紀錄如下。與 GCP 費用相關的限制見 [[gcp-free-tier]]。
 
 > "測試 23 個文字與影像模型，23 個可用，失敗 0 個。" — knowledge/raw/gemini-model-check-summary.md
 
