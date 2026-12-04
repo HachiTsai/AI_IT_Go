@@ -4,7 +4,7 @@ description: 每日台美四分桶新聞自動化工作流：以 google_news_dig
 whenToUse: 排程（本機 Antigravity sidecar.json 每日 08:30 台北時間）觸發，或使用者在對話中說「跑今天的新聞日報」「補跑新聞筆記本」「執行 daily-news-notebook」時調用。
 disableModelInvocation: false
 metadata:
-  version: "2026.11.27"
+  version: "2026.12.04"
 ---
 
 # Daily News Notebook Skill（每日台美四分桶新聞 → NotebookLM）
@@ -20,7 +20,7 @@ metadata:
 ## 前置條件
 
 - 在 repo 根目錄執行（指令使用相對路徑 `scripts/google_news_digest.py`）。
-- 可用 `uv`；`gemini-notebook` MCP 已連線（需 `create_notebook`、`create_source`、`list_sources`）。
+- 可用 `uv`；`gemini-notebook` MCP 已連線（需 `create_notebook`、`create_source`、`list_sources`、`list_notebooks`）。
 - 可用 `gh` 並有權在 `HachiTsai/AI_IT_Go` 留言（回報 Issue #41）。
 
 ## 步驟 1：抓取四分桶 JSON（7 道指令）
@@ -68,14 +68,17 @@ metadata:
 - `delivery == "url"` 且 `resolve_ok == true`：以 `webContent.url = resolved_url` 送出。
 - 其他情況不送出（還原或抽取失敗的文章已留在 `errors`）。
 
-## 步驟 5：檢查最終狀態
+## 步驟 5：檢查最終狀態與入庫驗收
 
-呼叫 `gemini-notebook` 的 `list_sources`（帶 `pageSize: 100`），統計 `ACTIVE` 與 `FAILED` 數量。
+1. 呼叫 `gemini-notebook` 的 `list_sources`（帶 `pageSize: 100`，有 `nextPageToken` 時翻頁），統計 `ACTIVE`、`FAILED` 與 `PROCESSING` 數量（若仍有 `PROCESSING`，稍候重查一次）。
+2. **實際入庫確認**：呼叫 `gemini-notebook` 的 `list_notebooks`（帶 `pageSize: 20`），確認回傳清單中確實存在本次建立的 `notebooks/<id>` 且 `displayName` 為當天的 `YYYY-MM-DD_新聞日報`，並確認 `ACTIVE > 0`（同時標註是否達 50 則目標）。
+3. **驗收失敗判定**：若步驟 3～4 失敗、`list_notebooks` 找不到當天筆記本、或 `ACTIVE == 0`，須在步驟 6（Issue #41 留言與對話摘要）開頭明確標示「❌ 未成功入庫」與失敗原因（如 OAuth 憑證失效或 MCP 連線錯誤），不得以正常完成回報。
 
 ## 步驟 6：回報 Issue #41（必做）
 
 執行結束後，用 `gh issue comment 41 --repo HachiTsai/AI_IT_Go --body-file <檔案>` 留下一則當天回報，並在對話中輸出相同摘要。留言至少包含：
 
+- 入庫驗收結果（是否於 `list_notebooks` 確認存在且 `ACTIVE > 0`；失敗時須明確標示「❌ 未成功入庫」與原因）
 - 筆記本名稱、NotebookLM 連結、來源數（送出總筆數）
 - `ACTIVE` / `FAILED` 數量
 - errors 摘要：
@@ -103,6 +106,7 @@ metadata:
   - `mcp(gemini-notebook/create_notebook)`
   - `mcp(gemini-notebook/create_source)`
   - `mcp(gemini-notebook/list_sources)`
+  - `mcp(gemini-notebook/list_notebooks)`
 
 排程提示詞只需一句話指向本技能，例如：
 
@@ -112,4 +116,5 @@ metadata:
 
 ## 變更紀錄
 
+- **2026.12.04**：步驟 5 新增 `list_notebooks` 實際入庫驗收與失敗判定規則，同步於本機 `sidecar.json` 補上 `list_notebooks` 權限。
 - **2026.11.27**：自本機 `sidecar.json` 長提示詞抽離為專案 Skill（Issue #45），內容與原排程 SOP 一致，新增手動補跑說明。
