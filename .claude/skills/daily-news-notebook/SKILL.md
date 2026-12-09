@@ -4,7 +4,7 @@ description: 每日台美四分桶新聞自動化工作流：以 google_news_dig
 whenToUse: 排程（本機 Antigravity sidecar.json 每日 08:30 台北時間）觸發，或使用者在對話中說「跑今天的新聞日報」「補跑新聞筆記本」「執行 daily-news-notebook」時調用。
 disableModelInvocation: false
 metadata:
-  version: "2026.12.04"
+  version: "2026.12.09"
 ---
 
 # Daily News Notebook Skill（每日台美四分桶新聞 → NotebookLM）
@@ -22,6 +22,21 @@ metadata:
 - 在 repo 根目錄執行（指令使用相對路徑 `scripts/google_news_digest.py`）。
 - 可用 `uv`；`gemini-notebook` MCP 已連線（需 `create_notebook`、`create_source`、`list_sources`、`list_notebooks`）。
 - 可用 `gh` 並有權在 `HachiTsai/AI_IT_Go` 留言（回報 Issue #41）。
+
+## 推薦執行方式：Graph Workflow（`run_workflow`）
+
+本技能已提供 Graph Engineering 版本的動態工作流腳本，將 7 道抓取、合併去重、分批並行匯入、驗收重試與 Issue #41 回報拆為確定性程式節點與輕量 `flash_lite` 匯入節點，大幅減少上下文膨脹與執行時間：
+
+- **確定性核心模組**：`scripts/daily_news_graph_lib.py`
+- **Workflow 入口腳本**：`.claude/skills/daily-news-notebook/scripts/daily_news_workflow.py`
+
+在 Antigravity 對話中可直接呼叫 `run_workflow` 執行：
+
+- **正式執行**：`ScriptPath` 指向 `<repo>/.claude/skills/daily-news-notebook/scripts/daily_news_workflow.py`（`Args: {}`）
+- **乾跑驗證（不建本、不匯入、不留言）**：`Args: {"dry_run": true, "bucket_limit": 2}`
+- **補跑前一天**：`Args: {"backfill_note": "補跑 YYYY-MM-DD"}`
+
+> 若執行環境不支援 `run_workflow`（例如純手動排程或降級模式），請直接依下方步驟 1～6 執行。
 
 ## 步驟 1：抓取四分桶 JSON（7 道指令）
 
@@ -116,5 +131,6 @@ metadata:
 
 ## 變更紀錄
 
+- **2026.12.09**：新增 Graph Workflow 模式（`scripts/daily_news_graph_lib.py` + `.claude/skills/daily-news-notebook/scripts/daily_news_workflow.py`），以並行抓取、確定性合併去重、分批隔離 `flash_lite` 匯入與自動重試驗收取代單一對話長迴圈。
 - **2026.12.04**：步驟 5 新增 `list_notebooks` 實際入庫驗收與失敗判定規則，同步於本機 `sidecar.json` 補上 `list_notebooks` 權限。
 - **2026.11.27**：自本機 `sidecar.json` 長提示詞抽離為專案 Skill（Issue #45），內容與原排程 SOP 一致，新增手動補跑說明。
