@@ -81,6 +81,7 @@ async def run_daily_news_graph() -> dict[str, Any]:
 
     dry_run = bool(_args.get("dry_run", False))
     post_issue = bool(_args.get("post_issue", not dry_run))
+    auto_retry_missing = bool(_args.get("auto_retry_missing", False))
     chunk_size = int(_args.get("chunk_size", lib.DEFAULT_CHUNK_SIZE))
     max_chunk_bytes = int(_args.get("max_chunk_bytes", lib.DEFAULT_MAX_CHUNK_BYTES))
     backfill_note = _args.get("backfill_note")
@@ -318,16 +319,21 @@ async def run_daily_news_graph() -> dict[str, Any]:
 
     verify_result, recon = await _run_verify("#1")
 
-    # 若對帳發現漏送且 MCP 正常，自動執行單輪補送後重新驗收
+    # 預設僅回報漏入庫、不自動補送（避免驗收節點抄錯 displayName 導致重複匯入且無法刪除）
     if recon.missing_sources and not verify_result.get("error"):
-        _log(f"偵測到 {len(recon.missing_sources)} 筆來源漏入庫，啟動自動補送...")
-        retry_sub, retry_errs = await _import_batches(
-            recon.missing_sources, role_prefix="RetryImport"
-        )
-        retry_submitted_count = retry_sub
-        submitted_count += retry_sub
-        import_errors.extend(retry_errs)
-        verify_result, recon = await _run_verify("post-retry")
+        if auto_retry_missing:
+            _log(f"偵測到 {len(recon.missing_sources)} 筆來源漏入庫，啟動自動補送...")
+            retry_sub, retry_errs = await _import_batches(
+                recon.missing_sources, role_prefix="RetryImport"
+            )
+            retry_submitted_count = retry_sub
+            submitted_count += retry_sub
+            import_errors.extend(retry_errs)
+            verify_result, recon = await _run_verify("post-retry")
+        else:
+            _log(
+                f"偵測到 {len(recon.missing_sources)} 筆來源未出現在 list_sources（預設不自動補送，僅於回報揭露）"
+            )
 
     # 若仍有 PROCESSING，等待 10 秒再重查一次
     if recon.processing_count > 0 and not verify_result.get("error"):
