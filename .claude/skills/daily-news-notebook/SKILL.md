@@ -38,19 +38,22 @@ metadata:
 
 > 若執行環境不支援 `run_workflow`（例如純手動排程或降級模式），請直接依下方步驟 1～6 執行。
 
-## 步驟 1：抓取四分桶 JSON（7 道指令）
+## 步驟 1：抓取分桶 JSON（10 道指令，合計配額 64 則）
 
 所有指令皆帶 `--prefer-text --max-chars 6000 -f json`：本機先抽正文，抽不到足夠正文者淘汰並自動遞補。
 
 | 分桶 | 地區 | 指令 |
 | :--- | :--- | :--- |
-| 桶1 頭條 | TW,US | `uv run python scripts/google_news_digest.py -r TW,US --hours 24 -n 8 --prefer-text --max-chars 6000 -f json` |
+| 桶1 頭條 | TW,US | `uv run python scripts/google_news_digest.py -r TW,US --hours 24 -n 3 --prefer-text --max-chars 6000 -f json` |
 | 桶2 政策 | TW | `uv run python scripts/google_news_digest.py -q '"央行" OR "金管會" OR "經濟部" OR "國發會" OR "關稅" OR "補貼" OR "新制"' -r TW --hours 48 -n 8 --prefer-text --max-chars 6000 -f json` |
 | 桶2 政策 | US | `uv run python scripts/google_news_digest.py -q '"Fed" OR "Federal Reserve" OR "Treasury" OR "White House" OR "tariff" OR "SEC" OR "regulation"' -r US --hours 48 -n 8 --prefer-text --max-chars 6000 -f json` |
 | 桶3 總經 | TW | `uv run python scripts/google_news_digest.py -q '"CPI" OR "GDP" OR "PMI" OR "景氣燈號" OR "出口" OR "通膨" OR "利率"' -r TW --hours 48 -n 8 --prefer-text --max-chars 6000 -f json` |
 | 桶3 總經 | US | `uv run python scripts/google_news_digest.py -q '"CPI" OR "PCE" OR "GDP" OR "nonfarm payrolls" OR "unemployment" OR "inflation" OR "rate cut"' -r US --hours 48 -n 8 --prefer-text --max-chars 6000 -f json` |
 | 桶4 產業 | TW | `uv run python scripts/google_news_digest.py -q '"AI" OR "半導體" OR "台積電" OR "法說會" OR "財報" OR "比特幣"' -r TW --hours 24 -n 8 --prefer-text --max-chars 6000 -f json` |
 | 桶4 產業 | US | `uv run python scripts/google_news_digest.py -q '"AI" OR "semiconductor" OR "Nvidia" OR "earnings" OR "Bitcoin" OR "crypto"' -r US --hours 24 -n 8 --prefer-text --max-chars 6000 -f json` |
+| 桶5 前瞻 | TW | `uv run python scripts/google_news_digest.py -q '"下週" AND ("台股" OR "美股") AND ("焦點" OR "行事曆" OR "大事")' -r TW --hours 72 -n 3 --prefer-text --max-chars 6000 -f json` |
+| 桶5 前瞻 | US | `uv run python scripts/google_news_digest.py -q '"week ahead" AND ("stocks" OR "markets" OR "Fed")' -r US --hours 72 -n 4 --prefer-text --max-chars 6000 -f json` |
+| 桶6 AI資料中心 | US | `uv run python scripts/google_news_digest.py -q '"data center" AND ("AI") AND ("power" OR "grid" OR "moratorium" OR "permit" OR "White House" OR "Congress")' -r US --hours 48 -n 3 --prefer-text --max-chars 6000 -f json` |
 
 每道指令輸出 `{generated_at, notebook_title, articles, errors}`；每篇文章含 `region`、`title`、`source`、`published_at`、`resolved_url`、`resolve_ok`、`delivery`、`excerpt`。
 
@@ -131,6 +134,7 @@ metadata:
 
 ## 變更紀錄
 
+- **2026.12.13（續）**：依 `Investment_Tracker#640` 方案 B，將桶1 頭條（TW,US）由每區 8 則調降為 3 則（共 6 則），空出 10 則名額新增桶5 前瞻（TW 3 則 / US 4 則，72 小時）與桶6 AI資料中心（US 3 則，48 小時），維持總配額 64 則。
 - **2026.12.13**：修復 Phase 4 批次匯入檔超過 `read_file` 46,080 bytes 上限導致的截斷漏送問題（改採每批最多 4 筆且 ≤ 32,000 bytes 緊湊 JSON 切分）；Phase 5 改以 `list_sources` 回傳的 `displayName` 清單做確定性對帳（預設僅回報漏入庫、不自動補送，避免誤判造成無法刪除的重複來源；需補送時可顯式傳 `auto_retry_missing: true`）；Issue #41 回報新增「總耗時」與漏入庫對帳資訊。
 - **2026.12.09**：新增 Graph Workflow 模式（`scripts/daily_news_graph_lib.py` + `.claude/skills/daily-news-notebook/scripts/daily_news_workflow.py`），以並行抓取、確定性合併去重、分批隔離 `flash_lite` 匯入與自動重試驗收取代單一對話長迴圈。
 - **2026.12.04**：步驟 5 新增 `list_notebooks` 實際入庫驗收與失敗判定規則，同步於本機 `sidecar.json` 補上 `list_notebooks` 權限。

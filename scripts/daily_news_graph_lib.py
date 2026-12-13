@@ -64,6 +64,7 @@ BUCKET_SPECS: tuple[BucketSpec, ...] = (
         bucket_tag="頭條",
         region="TW,US",
         hours=24,
+        limit=3,
     ),
     BucketSpec(
         label="桶2 政策 (TW)",
@@ -106,6 +107,30 @@ BUCKET_SPECS: tuple[BucketSpec, ...] = (
         region="US",
         hours=24,
         query='"AI" OR "semiconductor" OR "Nvidia" OR "earnings" OR "Bitcoin" OR "crypto"',
+    ),
+    BucketSpec(
+        label="桶5 前瞻 (TW)",
+        bucket_tag="前瞻",
+        region="TW",
+        hours=72,
+        limit=3,
+        query='"下週" AND ("台股" OR "美股") AND ("焦點" OR "行事曆" OR "大事")',
+    ),
+    BucketSpec(
+        label="桶5 前瞻 (US)",
+        bucket_tag="前瞻",
+        region="US",
+        hours=72,
+        limit=4,
+        query='"week ahead" AND ("stocks" OR "markets" OR "Fed")',
+    ),
+    BucketSpec(
+        label="桶6 AI資料中心 (US)",
+        bucket_tag="AI資料中心",
+        region="US",
+        hours=48,
+        limit=3,
+        query='"data center" AND ("AI") AND ("power" OR "grid" OR "moratorium" OR "permit" OR "White House" OR "Congress")',
     ),
 )
 
