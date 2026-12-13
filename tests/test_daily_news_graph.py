@@ -38,7 +38,7 @@ def _make_article(
 
 
 def test_bucket_specs_match_skill_definition():
-    assert len(lib.BUCKET_SPECS) == 7
+    assert len(lib.BUCKET_SPECS) == 10
     for spec in lib.BUCKET_SPECS:
         cmd = spec.build_command()
         assert "--prefer-text" in cmd
@@ -46,10 +46,17 @@ def test_bucket_specs_match_skill_definition():
         assert "6000" in cmd
         assert "-f" in cmd
         assert "json" in cmd
-    # 桶1 頭條不帶 -q，其餘 6 桶都帶 -q
+    # 桶1 頭條不帶 -q（TW+US 各 3 則），其餘 9 桶都帶 -q；總配額維持 64 則
     assert "-q" not in lib.BUCKET_SPECS[0].build_command()
+    assert lib.BUCKET_SPECS[0].limit == 3
     for spec in lib.BUCKET_SPECS[1:]:
         assert "-q" in spec.build_command()
+    total_quota = sum(
+        spec.limit * len(spec.region.split(",")) for spec in lib.BUCKET_SPECS
+    )
+    assert total_quota == 64
+    tags = {spec.bucket_tag for spec in lib.BUCKET_SPECS}
+    assert {"頭條", "政策", "總經", "產業", "前瞻", "AI資料中心"} == tags
 
 
 def test_build_source_payload_text_and_url_and_skip():
@@ -143,7 +150,7 @@ def test_merge_and_prepare_all_failed_uses_fallback_title():
     merge = lib.merge_and_prepare(results, now=fixed_now)
     assert merge.notebook_title == "2026-12-09_新聞日報"
     assert merge.sources == []
-    assert len(merge.failed_buckets) == 7
+    assert len(merge.failed_buckets) == 10
 
 
 def test_write_source_chunks(tmp_path: Path):

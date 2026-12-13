@@ -91,8 +91,8 @@ async def run_daily_news_graph() -> dict[str, Any]:
     if bucket_limit is not None:
         specs = tuple(replace(s, limit=int(bucket_limit)) for s in specs)
 
-    # ── Phase 1: Fan-out 並行抓取 7 個分桶（純 Python，零 LLM Token）──
-    _phase("Phase 1: Parallel Fetch (7 Buckets)")
+    # ── Phase 1: Fan-out 並行抓取各分桶（純 Python，零 LLM Token）──
+    _phase(f"Phase 1: Parallel Fetch ({len(specs)} Buckets)")
     _log(f"開始並行抓取 {len(specs)} 個分桶（dry_run={dry_run}）...")
     bucket_results = await lib.fetch_all_buckets(cwd=repo_root, specs=specs)
     for res in bucket_results:
@@ -142,7 +142,7 @@ async def run_daily_news_graph() -> dict[str, Any]:
             submitted_count=0,
             active_count=0,
             failed_count=0,
-            failure_reason="7 道抓取全數失敗或合併後有效文章數為 0，已略過建立空筆記本",
+            failure_reason=f"{len(specs)} 道抓取全數失敗或合併後有效文章數為 0，已略過建立空筆記本",
             backfill_note=backfill_note,
             elapsed_seconds=time.monotonic() - t0,
         )
