@@ -131,6 +131,7 @@ metadata:
 
 ## 變更紀錄
 
+- **2026.12.13**：修復 Phase 4 批次匯入檔超過 `read_file` 46,080 bytes 上限導致的截斷漏送問題（改採每批最多 4 筆且 ≤ 32,000 bytes 緊湊 JSON 切分）；Phase 5 改以 `list_sources` 回傳的 `displayName` 清單做確定性對帳與單輪自動補送；Issue #41 回報新增「總耗時」與漏入庫對帳資訊。
 - **2026.12.09**：新增 Graph Workflow 模式（`scripts/daily_news_graph_lib.py` + `.claude/skills/daily-news-notebook/scripts/daily_news_workflow.py`），以並行抓取、確定性合併去重、分批隔離 `flash_lite` 匯入與自動重試驗收取代單一對話長迴圈。
 - **2026.12.04**：步驟 5 新增 `list_notebooks` 實際入庫驗收與失敗判定規則，同步於本機 `sidecar.json` 補上 `list_notebooks` 權限。
 - **2026.11.27**：自本機 `sidecar.json` 長提示詞抽離為專案 Skill（Issue #45），內容與原排程 SOP 一致，新增手動補跑說明。

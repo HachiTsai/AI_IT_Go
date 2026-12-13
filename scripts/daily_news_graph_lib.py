@@ -18,7 +18,8 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 TAIPEI_TZ = ZoneInfo("Asia/Taipei")
-DEFAULT_CHUNK_SIZE = 10
+DEFAULT_CHUNK_SIZE = 4
+DEFAULT_MAX_CHUNK_BYTES = 32_000  # 遠低於 read_file 46,080 bytes 上限，避免匯入節點截斷
 TARGET_ARTICLE_COUNT = 50
 
 
@@ -371,22 +372,95 @@ def write_source_chunks(
     sources: list[dict[str, Any]],
     out_dir: Path,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
+    max_bytes: int = DEFAULT_MAX_CHUNK_BYTES,
 ) -> list[Path]:
-    """將待匯入來源切分為多個小批次 JSON 檔，避免單一匯入 Agent 上下文膨脹。"""
+    """將待匯入來源依筆數與 UTF-8 位元組上限切分為小批次 JSON 檔，避免 read_file 截斷。"""
     out_dir.mkdir(parents=True, exist_ok=True)
     chunk_paths: list[Path] = []
     if chunk_size <= 0:
         raise ValueError("chunk_size must be positive")
+    if max_bytes <= 0:
+        raise ValueError("max_bytes must be positive")
 
-    for idx in range(0, len(sources), chunk_size):
-        batch = sources[idx : idx + chunk_size]
-        chunk_file = out_dir / f"chunk_{idx // chunk_size + 1:02d}.json"
-        chunk_file.write_text(
-            json.dumps(batch, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+    def _dump_compact(items: list[dict[str, Any]]) -> str:
+        return json.dumps(items, ensure_ascii=False, separators=(",", ":"))
+
+    current_batch: list[dict[str, Any]] = []
+    chunk_idx = 0
+
+    def _flush() -> None:
+        nonlocal chunk_idx, current_batch
+        if not current_batch:
+            return
+        chunk_idx += 1
+        chunk_file = out_dir / f"chunk_{chunk_idx:02d}.json"
+        chunk_file.write_text(_dump_compact(current_batch), encoding="utf-8")
         chunk_paths.append(chunk_file)
+        current_batch = []
+
+    for src in sources:
+        candidate = [*current_batch, src]
+        candidate_bytes = len(_dump_compact(candidate).encode("utf-8"))
+        if current_batch and (
+            len(candidate) > chunk_size or candidate_bytes > max_bytes
+        ):
+            _flush()
+        current_batch.append(src)
+
+    _flush()
     return chunk_paths
+
+
+@dataclass
+class SourceReconciliation:
+    """以 list_sources 回傳的 displayName 清單為準的確定性入庫對帳結果。"""
+
+    expected_count: int
+    active_count: int
+    failed_count: int
+    processing_count: int
+    missing_sources: list[dict[str, Any]] = field(default_factory=list)
+    missing_names: list[str] = field(default_factory=list)
+
+
+def reconcile_sources(
+    expected_sources: list[dict[str, Any]],
+    *,
+    active_names: list[str],
+    failed_names: list[str],
+    processing_names: list[str],
+) -> SourceReconciliation:
+    """依 displayName 比對預期與實際入庫清單，避免匯入 Agent 自報數字失真。"""
+    norm_active = [n.strip() for n in active_names if n and n.strip()]
+    norm_failed = [n.strip() for n in failed_names if n and n.strip()]
+    norm_processing = [n.strip() for n in processing_names if n and n.strip()]
+    seen_names = set(norm_active) | set(norm_failed) | set(norm_processing)
+
+    missing_sources: list[dict[str, Any]] = []
+    missing_names: list[str] = []
+    for src in expected_sources:
+        name = str(src.get("displayName") or "").strip()
+        if name and name not in seen_names:
+            missing_sources.append(src)
+            missing_names.append(name)
+
+    return SourceReconciliation(
+        expected_count=len(expected_sources),
+        active_count=len(norm_active),
+        failed_count=len(norm_failed),
+        processing_count=len(norm_processing),
+        missing_sources=missing_sources,
+        missing_names=missing_names,
+    )
+
+
+def format_elapsed(seconds: float) -> str:
+    """將耗時秒數格式化為易讀字串。"""
+    sec = max(0.0, float(seconds))
+    if sec < 60:
+        return f"{sec:.1f} 秒"
+    minutes, rem = divmod(sec, 60)
+    return f"{int(minutes)} 分 {rem:.1f} 秒（{sec:.1f} 秒）"
 
 
 def build_issue_report(
@@ -402,6 +476,9 @@ def build_issue_report(
     failure_reason: str | None = None,
     backfill_note: str | None = None,
     import_errors: list[str] | None = None,
+    elapsed_seconds: float | None = None,
+    missing_names: list[str] | None = None,
+    retry_submitted_count: int = 0,
 ) -> str:
     """產出符合 SKILL.md 步驟 6 規範的 Issue #41 回報 Markdown。"""
     verified_ok = (
@@ -441,12 +518,21 @@ def build_issue_report(
         lines.append(f"- **資源 ID**：`{notebook_name}`")
     if notebook_url:
         lines.append(f"- **NotebookLM 連結**：{notebook_url}")
+    retry_part = f"，含補送 {retry_submitted_count} 筆" if retry_submitted_count > 0 else ""
     lines.append(
-        f"- **來源統計**：送出 {submitted_count} 筆（合併前 {merge.raw_article_count} 筆，去重 {merge.deduped_count} 筆，略過 {merge.skipped_count} 筆）"
+        f"- **來源統計**：預期 {len(merge.sources)} 筆 / 送出 {submitted_count} 筆{retry_part}（合併前 {merge.raw_article_count} 筆，去重 {merge.deduped_count} 筆，略過 {merge.skipped_count} 筆）"
     )
     lines.append(
         f"- **最終狀態**：`ACTIVE`: {active_count} / `FAILED`: {failed_count} / `PROCESSING`: {processing_count}"
     )
+    if missing_names:
+        sample_missing = "、".join(f"`{n}`" for n in missing_names[:3])
+        extra = f" 等共 {len(missing_names)} 筆" if len(missing_names) > 3 else ""
+        lines.append(
+            f"- **對帳漏入庫**：⚠️ {len(missing_names)} 筆未出現在 `list_sources`（{sample_missing}{extra}）"
+        )
+    if elapsed_seconds is not None:
+        lines.append(f"- **總耗時**：{format_elapsed(elapsed_seconds)}")
 
     lines.append("")
     lines.append("### 分桶結果")
