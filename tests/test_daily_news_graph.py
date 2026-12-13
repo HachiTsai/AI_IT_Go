@@ -154,6 +154,90 @@ def test_write_source_chunks(tmp_path: Path):
 
     with pytest.raises(ValueError):
         lib.write_source_chunks(sources, out_dir=tmp_path, chunk_size=0)
+    with pytest.raises(ValueError):
+        lib.write_source_chunks(sources, out_dir=tmp_path, max_bytes=0)
+
+
+def test_write_source_chunks_respects_max_bytes_limit(tmp_path: Path):
+    # 模擬每篇約 15 KB 中文正文（6000 字元級別），驗證每個 chunk 嚴格小於 max_bytes
+    big_text = "台股與美股財經新聞正文測試" * 400  # ~14.4 KB UTF-8
+    sources = [
+        {"displayName": f"[總經-TW] 新聞 {i}", "textContent": {"content": big_text}}
+        for i in range(6)
+    ]
+    chunks = lib.write_source_chunks(
+        sources, out_dir=tmp_path, chunk_size=10, max_bytes=32_000
+    )
+    # 每批最多 2 篇（~29 KB < 32 KB），共 3 批
+    assert len(chunks) == 3
+    recovered: list[dict] = []
+    for c in chunks:
+        raw = c.read_bytes()
+        assert len(raw) <= 32_000
+        recovered.extend(json.loads(raw.decode("utf-8")))
+    assert len(recovered) == 6
+
+    # 單篇超過 max_bytes 時應獨自成檔，不應卡死或漏掉
+    huge = [{"displayName": "超大單篇", "textContent": {"content": "字" * 20000}}]
+    huge_chunks = lib.write_source_chunks(
+        huge, out_dir=tmp_path / "huge", chunk_size=4, max_bytes=10_000
+    )
+    assert len(huge_chunks) == 1
+    assert len(json.loads(huge_chunks[0].read_text(encoding="utf-8"))) == 1
+
+
+def test_reconcile_sources_detects_missing_and_counts_accurately():
+    expected = [
+        {"displayName": "[頭條-TW] A"},
+        {"displayName": "[政策-TW] B"},
+        {"displayName": "[總經-US] C"},
+        {"displayName": "[產業-US] D"},
+    ]
+    recon = lib.reconcile_sources(
+        expected,
+        active_names=["[頭條-TW] A", "[總經-US] C"],
+        failed_names=["[產業-US] D"],
+        processing_names=[],
+    )
+    assert recon.expected_count == 4
+    assert recon.active_count == 2
+    assert recon.failed_count == 1
+    assert recon.processing_count == 0
+    assert recon.missing_names == ["[政策-TW] B"]
+    assert recon.missing_sources == [{"displayName": "[政策-TW] B"}]
+
+
+def test_format_elapsed_and_report_metadata():
+    assert lib.format_elapsed(42.34) == "42.3 秒"
+    assert lib.format_elapsed(125.6) == "2 分 5.6 秒（125.6 秒）"
+
+    results = [
+        lib.BucketRunResult(
+            spec=lib.BUCKET_SPECS[0],
+            returncode=0,
+            notebook_title="2026-12-13_新聞日報",
+            articles=[_make_article("https://example.com/1")],
+            errors=[],
+        )
+    ]
+    merge = lib.merge_and_prepare(results)
+    report = lib.build_issue_report(
+        merge,
+        notebook_name="notebooks/abc123",
+        notebook_url="https://notebooklm.google.com/notebook/abc123",
+        notebook_verified=True,
+        submitted_count=61,
+        active_count=59,
+        failed_count=0,
+        elapsed_seconds=95.2,
+        missing_names=["[政策-TW] 漏網新聞 A", "[總經-US] 漏網新聞 B"],
+        retry_submitted_count=3,
+    )
+    assert "含補送 3 筆" in report
+    assert "對帳漏入庫" in report
+    assert "漏網新聞 A" in report
+    assert "總耗時" in report
+    assert "1 分 35.2 秒（95.2 秒）" in report
 
 
 def test_build_issue_report_success_and_failure_flags():
