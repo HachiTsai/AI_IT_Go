@@ -44,7 +44,7 @@ metadata:
 
 | 分桶 | 地區 | 指令 |
 | :--- | :--- | :--- |
-| 桶1 頭條 | TW,US | `uv run python scripts/google_news_digest.py -r TW,US --hours 24 -n 3 --prefer-text --max-chars 6000 -f json` |
+| 桶1 頭條 | TW,US | `uv run python scripts/google_news_digest.py -r TW,US --hours 24 -n 4 --prefer-text --max-chars 6000 -f json` |
 | 桶2 政策 | TW | `uv run python scripts/google_news_digest.py -q '"央行" OR "金管會" OR "經濟部" OR "國發會" OR "關稅" OR "補貼" OR "新制"' -r TW --hours 48 -n 8 --prefer-text --max-chars 6000 -f json` |
 | 桶2 政策 | US | `uv run python scripts/google_news_digest.py -q '"Fed" OR "Federal Reserve" OR "Treasury" OR "White House" OR "tariff" OR "SEC" OR "regulation"' -r US --hours 48 -n 8 --prefer-text --max-chars 6000 -f json` |
 | 桶3 總經 | TW | `uv run python scripts/google_news_digest.py -q '"CPI" OR "GDP" OR "PMI" OR "景氣燈號" OR "出口" OR "通膨" OR "利率"' -r TW --hours 48 -n 8 --prefer-text --max-chars 6000 -f json` |
@@ -60,7 +60,7 @@ metadata:
 ## 步驟 2：合併、去重與失敗降級
 
 1. 單一指令失敗（非零結束碼，或該桶 `articles` 為空）時：**略過該桶**，記下分桶名稱與 `errors` 前幾筆，其餘桶照常處理。
-2. 依上表順序合併各桶 `articles`，以 `resolved_url` 去重，**保留第一筆**（避免跨桶重複）。
+2. 依上表順序合併各桶 `articles`，以 `resolved_url` 去重，**保留第一筆**（避免跨桶重複）。頭條桶另依標題關鍵字（`HEADLINE_EXCLUDE_KEYWORDS`，娛樂／體育）略過無關新聞，計入「略過」筆數。
 3. 只有在 **10 道指令全數失敗** 或 **合併後總數為 0** 時才停止：不建立空筆記本，將錯誤摘要留言到 Issue #41（格式見步驟 6）。
 
 ## 步驟 3：建立筆記本
