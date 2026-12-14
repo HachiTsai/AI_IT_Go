@@ -283,3 +283,32 @@ def test_build_issue_report_success_and_failure_flags():
     )
     assert "## ❌ 未成功入庫" in fail_report
     assert "list_notebooks 未找到當天筆記本" in fail_report
+
+
+def test_normalize_notebook_name_and_partial_ingest_report():
+    url = "https://notebooklm.google.com/notebook/764f19f7-2fbd-4ef8-afd3-17c7b1af7c57"
+    assert lib.normalize_notebook_name("2026-12-14_新聞日報", url) == "notebooks/764f19f7-2fbd-4ef8-afd3-17c7b1af7c57"
+    assert lib.normalize_notebook_name("notebooks/abc", None) == "notebooks/abc"
+
+    results = [
+        lib.BucketRunResult(
+            spec=lib.BUCKET_SPECS[0],
+            returncode=0,
+            notebook_title="2026-12-14_新聞日報",
+            articles=[_make_article("https://example.com/1")],
+            errors=[],
+        )
+    ]
+    merge = lib.merge_and_prepare(results)
+    report = lib.build_issue_report(
+        merge,
+        notebook_name="notebooks/abc",
+        notebook_url=None,
+        notebook_verified=True,
+        submitted_count=61,
+        active_count=22,
+        failed_count=0,
+        missing_names=[f"src{i}" for i in range(39)],
+    )
+    assert "## ⚠️ 部分入庫" in report
+    assert "完成" not in report.splitlines()[0]
