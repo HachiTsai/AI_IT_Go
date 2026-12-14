@@ -137,7 +137,7 @@ BUCKET_SPECS: tuple[BucketSpec, ...] = (
         bucket_tag="前瞻",
         region="US",
         hours=72,
-        limit=3,
+        limit=4,
         query='"week ahead" AND ("stocks" OR "markets" OR "Fed")',
     ),
     BucketSpec(
