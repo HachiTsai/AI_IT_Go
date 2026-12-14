@@ -44,7 +44,7 @@ metadata:
 
 | 分桶 | 地區 | 指令 |
 | :--- | :--- | :--- |
-| 桶1 頭條 | TW,US | `uv run python scripts/google_news_digest.py -r TW,US --hours 24 -n 4 --prefer-text --max-chars 6000 -f json` |
+| 桶1 頭條 | TW,US | `uv run python scripts/google_news_digest.py -r TW,US --hours 24 -n 3 --prefer-text --max-chars 6000 -f json` |
 | 桶2 政策 | TW | `uv run python scripts/google_news_digest.py -q '"央行" OR "金管會" OR "經濟部" OR "國發會" OR "關稅" OR "補貼" OR "新制"' -r TW --hours 48 -n 8 --prefer-text --max-chars 6000 -f json` |
 | 桶2 政策 | US | `uv run python scripts/google_news_digest.py -q '"Fed" OR "Federal Reserve" OR "Treasury" OR "White House" OR "tariff" OR "SEC" OR "regulation"' -r US --hours 48 -n 8 --prefer-text --max-chars 6000 -f json` |
 | 桶3 總經 | TW | `uv run python scripts/google_news_digest.py -q '"CPI" OR "GDP" OR "PMI" OR "景氣燈號" OR "出口" OR "通膨" OR "利率"' -r TW --hours 48 -n 8 --prefer-text --max-chars 6000 -f json` |
