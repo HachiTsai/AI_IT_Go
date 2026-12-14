@@ -35,7 +35,6 @@ GEMINI_NOTEBOOK_PROJECT_ID="$(plutil -extract EnvironmentVariables.GEMINI_NOTEBO
 - 乾跑（不建本、不匯入、不留言）：加 `--dry-run`。
 - 補跑：加 `--backfill-note "補跑 YYYY-MM-DD"`。
 - **指令失敗就回報並停止**：不得改用 `gemini-notebook` MCP 手動匯入、不得自寫腳本、不得另建筆記本。官方 MCP 沒有刪除功能。
-- `.claude/skills/daily-news-notebook/scripts/daily_news_workflow.py`（Antigravity `run_workflow`）自 2026-12-14 停用，不得執行。
 
 ## 步驟 1：抓取分桶 JSON（10 道指令，合計配額 64 則）
 
@@ -93,7 +92,7 @@ GEMINI_NOTEBOOK_PROJECT_ID="$(plutil -extract EnvironmentVariables.GEMINI_NOTEBO
 
 ## 變更紀錄
 
-- **2026.12.14**：改由 `launchd` 執行 `scripts/daily_news_pipeline.py`，不經 AI 代理；停用 Antigravity sidecar 與 `run_workflow` 版本；匯入加入配額節流。緣由見 Issue #41 2026-12-14 事件。
+- **2026.12.14**：改由 `launchd` 執行 `scripts/daily_news_pipeline.py`，不經 AI 代理；停用 Antigravity sidecar 並移除 `run_workflow` 版本；匯入加入配額節流。緣由見 Issue #41 2026-12-14 事件。
 - **2026.12.13（續）**：依 `Investment_Tracker#640` 方案 B，將桶1 頭條（TW,US）由每區 8 則調降為 3 則（共 6 則），空出 10 則名額新增桶5 前瞻（TW 3 則 / US 4 則，72 小時）與桶6 AI資料中心（US 3 則，48 小時），維持總配額 64 則。
 - **2026.12.13**：修復 Phase 4 批次匯入檔超過 `read_file` 46,080 bytes 上限導致的截斷漏送問題（改採每批最多 4 筆且 ≤ 32,000 bytes 緊湊 JSON 切分）；Phase 5 改以 `list_sources` 回傳的 `displayName` 清單做確定性對帳（預設僅回報漏入庫、不自動補送，避免誤判造成無法刪除的重複來源；需補送時可顯式傳 `auto_retry_missing: true`）；Issue #41 回報新增「總耗時」與漏入庫對帳資訊。
 - **2026.12.09**：新增 Graph Workflow 模式（`scripts/daily_news_graph_lib.py` + `.claude/skills/daily-news-notebook/scripts/daily_news_workflow.py`），以並行抓取、確定性合併去重、分批隔離 `flash_lite` 匯入與自動重試驗收取代單一對話長迴圈。
