@@ -312,3 +312,26 @@ def test_normalize_notebook_name_and_partial_ingest_report():
     )
     assert "## ⚠️ 部分入庫" in report
     assert "完成" not in report.splitlines()[0]
+
+
+def test_headline_bucket_filters_entertainment_and_sports():
+    assert lib.is_off_topic_headline({"title": "婚外情踩周杰倫底線！昆凌賣房"})
+    assert lib.is_off_topic_headline({"title": "Bengals outlast Chiefs, Heisman winner"})
+    assert not lib.is_off_topic_headline({"title": "Fed holds rates steady"})
+
+    off = _make_article("https://example.com/off")
+    off["title"] = "NBA 季後賽戰績"
+    on = _make_article("https://example.com/on")
+    on["title"] = "央行宣布升息"
+    results = [
+        lib.BucketRunResult(
+            spec=lib.BUCKET_SPECS[0],
+            returncode=0,
+            notebook_title="2026-12-14_新聞日報",
+            articles=[off, on],
+            errors=[],
+        )
+    ]
+    merge = lib.merge_and_prepare(results)
+    assert len(merge.sources) == 1
+    assert merge.skipped_count == 1

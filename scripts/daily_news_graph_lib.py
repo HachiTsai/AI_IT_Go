@@ -22,6 +22,21 @@ TAIPEI_TZ = ZoneInfo("Asia/Taipei")
 DEFAULT_CHUNK_SIZE = 4
 DEFAULT_MAX_CHUNK_BYTES = 32_000  # 遠低於 read_file 46,080 bytes 上限，避免匯入節點截斷
 TARGET_ARTICLE_COUNT = 50
+MAX_CONCURRENT_BUCKETS = 4  # 同時抓取的分桶數上限，降低對 Google News 的瞬間請求量（429）
+
+# 頭條桶不帶關鍵字，常混入娛樂與體育；命中這些關鍵字的頭條不納入財經科技日報
+HEADLINE_EXCLUDE_KEYWORDS: tuple[str, ...] = (
+    "藝人", "明星", "演唱會", "八卦", "外遇", "婚外情", "離婚", "戀情", "豪宅", "網紅",
+    "NBA", "MLB", "NFL", "NHL", "世界盃", "奧運", "棒球", "籃球", "足球", "賽事", "戰績",
+    "Heisman", "fantasy football", "touchdown", "playoff", "quarterback",
+    "celebrity", "Grammy", "Oscars", "box office", "horoscope",
+)
+
+
+def is_off_topic_headline(article: dict[str, Any]) -> bool:
+    """判斷頭條是否為娛樂／體育等與財經科技無關的新聞（比對標題，不分大小寫）。"""
+    title = str(article.get("title") or "").lower()
+    return any(k.lower() in title for k in HEADLINE_EXCLUDE_KEYWORDS)
 
 
 @dataclass(frozen=True)
@@ -238,10 +253,13 @@ async def fetch_all_buckets(
     timeout_seconds: int = 240,
 ) -> list[BucketRunResult]:
     """並行執行所有分桶抓取（Fan-out / Fan-in）。"""
-    tasks = [
-        run_bucket_subprocess(spec, cwd=cwd, timeout_seconds=timeout_seconds)
-        for spec in specs
-    ]
+    sem = asyncio.Semaphore(MAX_CONCURRENT_BUCKETS)
+
+    async def _limited(spec: BucketSpec) -> BucketRunResult:
+        async with sem:
+            return await run_bucket_subprocess(spec, cwd=cwd, timeout_seconds=timeout_seconds)
+
+    tasks = [_limited(spec) for spec in specs]
     return list(await asyncio.gather(*tasks))
 
 
@@ -343,6 +361,9 @@ def merge_and_prepare(
         accepted_in_bucket = 0
         for article in res.articles:
             raw_article_count += 1
+            if res.spec.bucket_tag == "頭條" and is_off_topic_headline(article):
+                skipped_count += 1
+                continue
             url = (article.get("resolved_url") or "").strip()
             if url:
                 if url in seen_urls:

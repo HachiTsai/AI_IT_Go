@@ -209,3 +209,13 @@ class TestGoogleNewsDigest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_retry_delay_exponential_and_retry_after():
+    import httpx
+
+    assert gnd.retry_delay(0) == 2.0
+    assert gnd.retry_delay(1) == 4.0
+    assert gnd.retry_delay(5) == 15.0
+    resp = httpx.Response(429, headers={"Retry-After": "7"})
+    assert gnd.retry_delay(0, resp) == 7.0

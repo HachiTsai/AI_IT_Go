@@ -173,7 +173,16 @@ def filter_by_hours(
     return [a for a in articles if a.published_at is None or a.published_at >= cutoff]
 
 
-def fetch_rss(url: str, timeout: float = DEFAULT_TIMEOUT, retries: int = 2) -> str:
+def retry_delay(attempt: int, resp: httpx.Response | None = None) -> float:
+    """429／暫時性錯誤的退避秒數：優先採用 Retry-After，否則 2 的指數成長（上限 15 秒）。"""
+    if resp is not None:
+        raw = resp.headers.get("Retry-After", "").strip()
+        if raw.isdigit():
+            return float(min(int(raw), 15))
+    return float(min(2.0 * (2**attempt), 15.0))
+
+
+def fetch_rss(url: str, timeout: float = DEFAULT_TIMEOUT, retries: int = 3) -> str:
     """透過 HTTP GET 下載 RSS XML 文字，遇到 429 或暫時性錯誤時退避重試。"""
     headers = {
         "User-Agent": USER_AGENT,
@@ -183,7 +192,7 @@ def fetch_rss(url: str, timeout: float = DEFAULT_TIMEOUT, retries: int = 2) -> s
         for attempt in range(retries + 1):
             resp = client.get(url)
             if resp.status_code in (429, 502, 503, 504) and attempt < retries:
-                time.sleep(1.5 * (attempt + 1))
+                time.sleep(retry_delay(attempt, resp))
                 continue
             resp.raise_for_status()
             return resp.text
@@ -244,13 +253,13 @@ def _request_with_retry(
     client: httpx.Client,
     method: str,
     url: str,
-    retries: int = 2,
+    retries: int = 3,
     **kwargs: object,
 ) -> httpx.Response:
     for attempt in range(retries + 1):
         resp = client.request(method, url, **kwargs)
         if resp.status_code in (429, 502, 503, 504) and attempt < retries:
-            time.sleep(1.5 * (attempt + 1))
+            time.sleep(retry_delay(attempt, resp))
             continue
         resp.raise_for_status()
         return resp
@@ -270,7 +279,7 @@ def decode_data_p_params(page_html: str) -> tuple[str, int, str]:
 def resolve_google_news_url(
     url: str,
     client: httpx.Client,
-    retries: int = 2,
+    retries: int = 3,
 ) -> tuple[str | None, bool, str | None]:
     """透過 Google News batchexecute 解碼跳轉連結為原始媒體 URL。
 
