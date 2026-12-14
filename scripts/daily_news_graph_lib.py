@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -479,6 +480,20 @@ def reconcile_sources(
     )
 
 
+PARTIAL_INGEST_MISSING_RATIO = 0.1
+
+
+def normalize_notebook_name(name: str | None, url: str | None) -> str | None:
+    """確保資源 ID 為 `notebooks/<id>`；回傳值若是筆記本標題，改由 NotebookLM 連結推導。"""
+    raw = (name or "").strip()
+    if raw.startswith("notebooks/"):
+        return raw
+    match = re.search(r"/notebook/([0-9A-Za-z-]+)", url or "")
+    if match:
+        return f"notebooks/{match.group(1)}"
+    return raw or None
+
+
 def format_elapsed(seconds: float) -> str:
     """將耗時秒數格式化為易讀字串。"""
     sec = max(0.0, float(seconds))
@@ -513,8 +528,20 @@ def build_issue_report(
         and active_count > 0
     )
 
+    missing_count = len(missing_names or [])
+    partial = verified_ok and missing_count > max(
+        1, int(submitted_count * PARTIAL_INGEST_MISSING_RATIO)
+    )
+
     lines: list[str] = []
-    if verified_ok:
+    if partial:
+        lines.append(f"## ⚠️ 部分入庫：{merge.notebook_title}")
+        lines.append("")
+        lines.append(
+            f"- **入庫驗收**：⚠️ 僅 `ACTIVE = {active_count}`，送出 {submitted_count} 筆中有 {missing_count} 筆"
+            f"未出現在 `list_sources`（超過 {int(PARTIAL_INGEST_MISSING_RATIO * 100)}%，視為部分入庫，需人工確認）"
+        )
+    elif verified_ok:
         target_status = (
             f"達標（≥ {TARGET_ARTICLE_COUNT} 則）"
             if active_count >= TARGET_ARTICLE_COUNT

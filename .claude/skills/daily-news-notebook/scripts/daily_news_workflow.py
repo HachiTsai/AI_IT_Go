@@ -198,8 +198,8 @@ async def run_daily_news_graph() -> dict[str, Any]:
         print(report)
         return {"ok": False, "reason": "create_notebook_failed"}
 
-    notebook_name = nb_result["notebook_name"]
     notebook_url = nb_result.get("notebook_url") or None
+    notebook_name = lib.normalize_notebook_name(nb_result["notebook_name"], notebook_url)
     _log(f"已建立筆記本：{notebook_name}")
 
     import_schema = {
@@ -366,7 +366,9 @@ async def run_daily_news_graph() -> dict[str, Any]:
 
     print(report)
     return {
-        "ok": bool(verify_result["notebook_exists"]) and recon.active_count > 0,
+        "ok": bool(verify_result["notebook_exists"])
+        and recon.active_count > 0
+        and len(recon.missing_names) <= max(1, int(submitted_count * lib.PARTIAL_INGEST_MISSING_RATIO)),
         "notebook_name": notebook_name,
         "expected": recon.expected_count,
         "active": recon.active_count,

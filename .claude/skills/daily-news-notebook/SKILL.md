@@ -1,13 +1,13 @@
 ---
 name: daily-news-notebook
-description: 每日台美四分桶新聞自動化工作流：以 google_news_digest.py 抓取頭條／政策／總經／產業四桶新聞，合併去重後透過 gemini-notebook MCP 匯入當天 NotebookLM 筆記本，並在 Issue #41 回報執行結果。
+description: 每日台美六分桶新聞自動化工作流：以 google_news_digest.py 抓取頭條／政策／總經／產業／前瞻／AI資料中心六桶新聞，合併去重後透過 gemini-notebook MCP 匯入當天 NotebookLM 筆記本，並在 Issue #41 回報執行結果。
 whenToUse: 排程（本機 Antigravity sidecar.json 每日 08:30 台北時間）觸發，或使用者在對話中說「跑今天的新聞日報」「補跑新聞筆記本」「執行 daily-news-notebook」時調用。
 disableModelInvocation: false
 metadata:
   version: "2026.12.09"
 ---
 
-# Daily News Notebook Skill（每日台美四分桶新聞 → NotebookLM）
+# Daily News Notebook Skill（每日台美六分桶新聞 → NotebookLM）
 
 本技能是每日新聞自動化流程的唯一 SOP 來源。本機 `sidecar.json` 只負責排程與權限白名單，工作流內容一律以本檔為準，修改須經分支與 PR。
 
@@ -15,7 +15,7 @@ metadata:
 
 ## 目標
 
-每日建立一本 `YYYY-MM-DD_新聞日報` 筆記本，收錄 **50 則以上唯一新聞**（依 `resolved_url` 去重），涵蓋台灣（TW）與美國（US）四個分桶。
+每日建立一本 `YYYY-MM-DD_新聞日報` 筆記本，收錄 **50 則以上唯一新聞**（依 `resolved_url` 去重），涵蓋台灣（TW）與美國（US）六個分桶。
 
 ## 前置條件
 
@@ -61,7 +61,7 @@ metadata:
 
 1. 單一指令失敗（非零結束碼，或該桶 `articles` 為空）時：**略過該桶**，記下分桶名稱與 `errors` 前幾筆，其餘桶照常處理。
 2. 依上表順序合併各桶 `articles`，以 `resolved_url` 去重，**保留第一筆**（避免跨桶重複）。
-3. 只有在 **7 道指令全數失敗** 或 **合併後總數為 0** 時才停止：不建立空筆記本，將錯誤摘要留言到 Issue #41（格式見步驟 6）。
+3. 只有在 **10 道指令全數失敗** 或 **合併後總數為 0** 時才停止：不建立空筆記本，將錯誤摘要留言到 Issue #41（格式見步驟 6）。
 
 ## 步驟 3：建立筆記本
 
@@ -90,7 +90,8 @@ metadata:
 
 1. 呼叫 `gemini-notebook` 的 `list_sources`（帶 `pageSize: 100`，有 `nextPageToken` 時翻頁），統計 `ACTIVE`、`FAILED` 與 `PROCESSING` 數量（若仍有 `PROCESSING`，稍候重查一次）。
 2. **實際入庫確認**：呼叫 `gemini-notebook` 的 `list_notebooks`（帶 `pageSize: 20`），確認回傳清單中確實存在本次建立的 `notebooks/<id>` 且 `displayName` 為當天的 `YYYY-MM-DD_新聞日報`，並確認 `ACTIVE > 0`（同時標註是否達 50 則目標）。
-3. **驗收失敗判定**：若步驟 3～4 失敗、`list_notebooks` 找不到當天筆記本、或 `ACTIVE == 0`，須在步驟 6（Issue #41 留言與對話摘要）開頭明確標示「❌ 未成功入庫」與失敗原因（如 OAuth 憑證失效或 MCP 連線錯誤），不得以正常完成回報。
+3. **部分入庫判定**：若送出筆數中未出現在 `list_sources` 的比例超過 10%，標題改為「⚠️ 部分入庫」並列出缺漏清單，不得標示為「✅ 入庫完成」。
+4. **驗收失敗判定**：若步驟 3～4 失敗、`list_notebooks` 找不到當天筆記本、或 `ACTIVE == 0`，須在步驟 6（Issue #41 留言與對話摘要）開頭明確標示「❌ 未成功入庫」與失敗原因（如 OAuth 憑證失效或 MCP 連線錯誤），不得以正常完成回報。
 
 ## 步驟 6：回報 Issue #41（必做）
 
