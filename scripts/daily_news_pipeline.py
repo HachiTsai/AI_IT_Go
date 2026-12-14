@@ -2,7 +2,7 @@
 
 寫入規則（官方 MCP 沒有刪除功能）：
 - 每次執行最多呼叫一次 `create_notebook`。
-- 只有 429 直接重試；其他失敗先用 `list_sources` 查清單，確定沒寫進去才補送一次。
+- 匯入間隔固定以符合每分鐘 20 次配額；只有超過配額直接退避重試；其他失敗先用 `list_sources` 查清單，確定沒寫進去才補送一次。
 - 被拒絕的請求不重送；清單讀不到就回報失敗，不補送。
 
 用法：`GEMINI_NOTEBOOK_PROJECT_ID=... uv run python scripts/daily_news_pipeline.py`
@@ -27,7 +27,9 @@ import daily_news_graph_lib as lib
 from notebooklm_client import NotebookLMClient, NotebookLMError
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-RATE_LIMIT_RETRIES = 3
+# 官方上限：CreateSource 每位使用者每分鐘 20 次
+CREATE_SOURCE_INTERVAL = 3.2
+RATE_LIMIT_RETRIES = 5
 PROCESSING_POLLS = 6
 POLL_SECONDS = 10.0
 
@@ -43,12 +45,13 @@ class Outcome:
 
 def _import_one(client: Any, parent: str, source: dict[str, Any], sleep: Callable[[float], None]) -> str:
     for attempt in range(RATE_LIMIT_RETRIES):
+        sleep(CREATE_SOURCE_INTERVAL)
         try:
             return client.create_source(parent, source)
         except NotebookLMError as exc:
             if exc.kind != "rate_limited" or attempt == RATE_LIMIT_RETRIES - 1:
                 raise
-            sleep(2.0 * 2**attempt)
+            sleep(min(10.0 * 2**attempt, 60.0))
     raise AssertionError("unreachable")
 
 

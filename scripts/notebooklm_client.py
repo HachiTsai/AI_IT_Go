@@ -23,6 +23,8 @@ MCP_URL = "https://notebook.googleapis.com/mcp"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 KEYCHAIN_SERVICE = "GEMINI_NOTEBOOK_ADC_JSON"
 PROJECT_ENV = "GEMINI_NOTEBOOK_PROJECT_ID"
+# MCP 把超過配額包在 isError 文字內，而不是回 HTTP 429
+QUOTA_MARKERS = ("RESOURCE_EXHAUSTED", "Resource has been exhausted", "HTTP 429")
 
 
 class NotebookLMError(RuntimeError):
@@ -122,7 +124,7 @@ class NotebookLMClient:
             detail = json.dumps(error or result.get("content"), ensure_ascii=False)
             print(f"[notebooklm] {tool} 失敗: {detail[:2000]}", file=sys.stderr)
             code = f"JSON-RPC {error.get('code')}" if error else "isError"
-            kind = "rate_limited" if "RESOURCE_EXHAUSTED" in detail or "HTTP 429" in detail else "rejected"
+            kind = "rate_limited" if any(m in detail for m in QUOTA_MARKERS) else "rejected"
             raise NotebookLMError(f"{tool}: {code}", kind=kind)
 
         structured = result.get("structuredContent")
