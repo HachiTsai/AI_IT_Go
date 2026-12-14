@@ -57,6 +57,7 @@ def test_create_notebook_rejects_a_title_in_place_of_resource_name():
         (httpx.Response(400, text="secret-project-123"), "rejected"),
         (httpx.Response(429, text="secret-project-123"), "rate_limited"),
         (_result({}, isError=True, content=[{"type": "text", "text": "RESOURCE_EXHAUSTED"}]), "rate_limited"),
+        (_result({}, isError=True, content=[{"type": "text", "text": "Resource has been exhausted (e.g. check quota)."}]), "rate_limited"),
         (httpx.Response(503, text="secret-project-123"), "ambiguous"),
         (httpx.Response(200, text="not json secret-project-123"), "ambiguous"),
     ],
@@ -215,3 +216,22 @@ def test_partial_ingest_is_not_ok():
     outcome = _ingest(client, _merge(*"abcdefgh"))
     assert not outcome.ok
     assert "⚠️ 部分入庫" in outcome.report
+
+
+def test_imports_stay_under_the_per_minute_quota():
+    waits: list[float] = []
+    client = FakeNotebookLM()
+    pipeline.ingest(client, _merge(*"abcde"), sleep=waits.append)
+    assert len(waits) == 5 and min(waits) >= 60 / 20
+
+
+def test_quota_backoff_outlasts_the_one_minute_window():
+    waits: list[float] = []
+    client = FakeNotebookLM(faults={"a": ["rate_limited"] * 4})
+    outcome = pipeline.ingest(client, _merge("a"), sleep=waits.append)
+    assert outcome.ok and sum(waits) >= 60
+
+
+def test_partial_report_compares_missing_with_expected_not_submitted():
+    client = FakeNotebookLM(faults={n: ["rejected"] for n in "abcdef"})
+    assert "預期 8 筆中有 6 筆" in _ingest(client, _merge(*"abcdefgh")).report

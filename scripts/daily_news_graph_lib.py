@@ -559,7 +559,7 @@ def build_issue_report(
         lines.append(f"## ⚠️ 部分入庫：{merge.notebook_title}")
         lines.append("")
         lines.append(
-            f"- **入庫驗收**：⚠️ 僅 `ACTIVE = {active_count}`，送出 {submitted_count} 筆中有 {missing_count} 筆"
+            f"- **入庫驗收**：⚠️ 僅 `ACTIVE = {active_count}`，預期 {len(merge.sources)} 筆中有 {missing_count} 筆"
             f"未出現在 `list_sources`（超過 {int(PARTIAL_INGEST_MISSING_RATIO * 100)}%，視為部分入庫，需人工確認）"
         )
     elif verified_ok:
