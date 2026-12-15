@@ -4,7 +4,7 @@ sources:
   - knowledge/raw/google-news-notebook-architecture-2026-11-26.md
   - knowledge/raw/google-news-backfill-2026-11-26.md
   - knowledge/raw/daily-news-launchd-2026-12-14.md
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Google 新聞 → NotebookLM 自動化指南
@@ -13,10 +13,10 @@ updated: 2026-12-14
 
 > "腳本不再依賴 `GEMINI_API_KEY` 或 macOS Keychain，僅保留純抓取、還原與正文備援能力。" — knowledge/raw/google-news-notebook-architecture-2026-11-26.md
 
-整個流程分成三層分工：
+程式已於 2026-12-14 搬到 `Investment_Tracker` repo 的 `.claude/skills/daily-news-notebook/`，以下路徑都相對於該目錄。整個流程分成三層分工：
 
 1. **`scripts/google_news_digest.py`（NT\$ 0）**：抓取多國 Google News RSS、地區內去重、還原原始媒體網址，並輸出 `{generated_at, notebook_title, articles, errors}` JSON。
-2. **`scripts/daily_news_pipeline.py`**：由本機 `launchd` 每日執行，建當天筆記本（`YYYY-MM-DD_新聞日報`）、依 `delivery` 欄位送入來源、對帳並回報 Issue #41，不經 AI 代理。
+2. **`scripts/daily_news_pipeline.py`**：由本機 `launchd` 每日執行，建當天筆記本（`YYYY-MM-DD_新聞日報`）、依 `delivery` 欄位送入來源、對帳並回報 `Investment_Tracker` 的 Issue #667，不經 AI 代理。
 3. **NotebookLM**：免費接手摘要、跨國溫差比對、指定視角追問（投資人／工程師／資安／PM）與簡報轉換。
 
 ## 抓取與失敗保護設計
@@ -35,13 +35,13 @@ updated: 2026-12-14
 
 > "CreateSource 每位使用者每分鐘上限 20 次，超過時 MCP 回 isError，不是 HTTP 429。" — knowledge/raw/daily-news-launchd-2026-12-14.md
 
-執行方式、寫入規則與排程設定以 `.claude/skills/daily-news-notebook/SKILL.md` 為準。
+執行方式、寫入規則與排程設定以 `Investment_Tracker` 的 `.claude/skills/daily-news-notebook/SKILL.md` 為準。
 
 ## 臨時主題查詢（非每日日報）
 
 以下是在對話中臨時建主題筆記本的做法；每日日報不要用這個流程。
 
-1. 執行腳本取得 JSON（例：`uv run python scripts/google_news_digest.py -q "AI" -r TW,US --hours 24 -n 8 --prefer-text --max-chars 6000 -f json`；註：`--no-resolve` 僅供除錯略過還原用）。
+1. 在 `Investment_Tracker` 的 `.claude/skills/daily-news-notebook/` 目錄執行腳本取得 JSON（例：`uv run python scripts/google_news_digest.py -q "AI" -r TW,US --hours 24 -n 8 --prefer-text --max-chars 6000 -f json`；註：`--no-resolve` 僅供除錯略過還原用）。
 2. 若腳本回傳非零結束碼、`articles` 為空或 `errors` 涵蓋全部地區，停止並通知使用者，不建立空筆記本。
 3. 呼叫 `gemini-notebook` MCP 的 `create_notebook`，以 `notebook_title`（`YYYY-MM-DD_新聞日報`）建立當天筆記本。
 4. 逐筆送入 `create_source`：

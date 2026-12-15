@@ -13,8 +13,6 @@
 | `knowledge/wiki/agy-session.md` | Slack、GCP 與 GitHub 環境與監控完整配置指南 |
 | `knowledge/wiki/google-news-antigravity.md` | Google 新聞 RSS × NotebookLM 零費用自動化指南與 Runbook |
 | `pyproject.toml` | Python 3.14 單一依賴來源與工具配置（與 `.claude/rules/python-environment.md` 同步） |
-| `scripts/daily_news_pipeline.py` | 每日新聞日報：抓取、匯入 NotebookLM、對帳並回報（`notebooklm_client.py` 為其 API 用戶端） |
-| `scripts/google_news_digest.py` | 多國 Google News RSS 抓取、去重、原始網址還原與正文備援工具 |
 | `scripts/init.sh` | 專案環境自動初始化腳本（GCP 認證與 `.venv` 建置） |
 
 ## 使用方式
@@ -41,11 +39,6 @@ pip install pytest
 python -m pytest .claude/skills/commit-workflow/scripts/tests
 ```
 
-### 新聞自動化（Google News RSS → NotebookLM）
+### 新聞自動化（已搬移）
 
-零 API 費用流程：由腳本抓取並還原真實媒體網址，再送入 NotebookLM 進行摘要與跨國溫差分析。每日日報由本機 `launchd` 執行 `scripts/daily_news_pipeline.py`（不經 AI 代理，見 [SKILL.md](.claude/skills/daily-news-notebook/SKILL.md)）；臨時主題查詢見 [google-news-antigravity.md](knowledge/wiki/google-news-antigravity.md)。
-
-```bash
-# 抓取台灣與美國近 24 小時「AI」新聞（各 5 則），輸出結構化 JSON
-uv run python scripts/google_news_digest.py -q "AI" -r TW,US --hours 24 -n 5 -f json
-```
+每日新聞日報與 Google News 抓取工具已於 2026-12-14 搬到 `Investment_Tracker` 的 `.claude/skills/daily-news-notebook/`，本 repo 不再保留程式。原理與臨時主題查詢見 [google-news-antigravity.md](knowledge/wiki/google-news-antigravity.md)。
