@@ -1,4 +1,4 @@
-"""Gemini 可用模型每月清單（回報在公告欄的長期追蹤子議題，編號見 workflow 的 TRACKING_ISSUE）。
+"""Gemini 可用模型每週清單（回報在公告欄的長期追蹤子議題，編號見 workflow 的 TRACKING_ISSUE）。
 
 只呼叫 models.list，不呼叫 generateContent（不消耗 token），與子議題本文裡的上次清單比較，
 產生新的子議題本文與摘要留言，不寫入 repo。清單只代表金鑰看得到模型，不代表實際呼叫會成功。只用標準函式庫。
@@ -109,7 +109,7 @@ def list_section(visible: list[str], generate: list[str], diff: dict) -> list[st
 def issue_body(date: str, visible: list[str], generate: list[str], diff: dict) -> str:
     """覆蓋長期追蹤子議題的本文。"""
     lines = [
-        "> 本文由 `gemini-model-check.yml` 每月 25 日自動產生，手動修改會被覆蓋。歷次摘要見留言。",
+        "> 本文由 `gemini-model-check.yml` 每週一自動產生，手動修改會被覆蓋。歷次摘要見留言。",
         "",
         f"**最後更新：{date}**",
         "",

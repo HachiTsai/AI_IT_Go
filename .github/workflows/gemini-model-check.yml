@@ -1,10 +1,10 @@
-name: Gemini 模型每月清單
+name: Gemini 模型每週清單
 
-# 每月 25 日台北 10:00（UTC 02:00）更新可用模型清單，並可手動觸發。只呼叫 models.list，不消耗 token。
+# 每週一台北 10:00（UTC 02:00）更新可用模型清單，並可手動觸發。只呼叫 models.list，不消耗 token。
 # 修改本檔或腳本的 PR 只讀取追蹤子議題並產生內容，不寫入。
 on:
   schedule:
-    - cron: "0 2 25 * *"
+    - cron: "0 2 * * 1"
   workflow_dispatch:
   pull_request:
     paths:
