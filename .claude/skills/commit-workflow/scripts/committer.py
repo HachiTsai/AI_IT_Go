@@ -163,8 +163,23 @@ def _local_module_names(repo_root: Path) -> Set[str]:
     return names
 
 
+def _cursor_sync_issues(repo_root: Path) -> List[str]:
+    """Load scripts/write_cursor_rules.py from this checkout and compare .mdc files."""
+    script = Path(__file__).resolve().parents[4] / "scripts" / "write_cursor_rules.py"
+    if not script.is_file():
+        return []
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("write_cursor_rules", script)
+    if spec is None or spec.loader is None:
+        return [f"無法載入 {script} 以檢查 .cursor/rules"]
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return list(mod.find_cursor_sync_issues(repo_root))
+
+
 def find_rule_sync_issues(repo_root: Path = Path(".")) -> List[str]:
-    """Verify .claude/rules/*.md are indexed in CLAUDE.md and summarized in AGENTS.md, and AGENTS.md exists and points to CLAUDE.md."""
+    """Verify .claude/rules/*.md are indexed in CLAUDE.md and summarized in AGENTS.md, AGENTS.md exists and points to CLAUDE.md, and .cursor/rules/*.mdc match the Claude originals."""
     issues: List[str] = []
     claude_rules = repo_root / ".claude" / "rules"
     agents_md = repo_root / "AGENTS.md"
@@ -187,6 +202,7 @@ def find_rule_sync_issues(repo_root: Path = Path(".")) -> List[str]:
                 issues.append(f".claude/rules/{rf.name} 尚未加入 CLAUDE.md 索引中")
             if agents_md.is_file() and rf.name not in agents_text:
                 issues.append(f".claude/rules/{rf.name} 尚未加入 AGENTS.md 規則摘要")
+    issues.extend(_cursor_sync_issues(repo_root))
     return issues
 
 

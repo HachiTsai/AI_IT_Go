@@ -28,15 +28,15 @@ jobs:
       - name: Pytest 技能單元測試（pytest -q）
         run: uv run --no-sync pytest -q
 
-  # CI 全綠後自動以 merge commit 合併 claude/*、agy/* 的 PR（草稿會先轉正式）。
+  # CI 全綠後自動以 merge commit 合併 claude/*、agy/*、grok/* 的 PR（草稿會先轉正式）。
   # 本 repo 公開：只放行同一 repo 的分支，fork 的 PR 不會執行。
-  # 要暫時不合併的 PR（測試、實驗），分支不要用 claude/ 或 agy/ 前綴。
+  # 要暫時不合併的 PR（測試、實驗），分支不要用 claude/、agy/ 或 grok/ 前綴。
   auto-merge:
     name: auto-merge
     needs: [lint-and-tests]
     if: >-
       github.event_name == 'pull_request'
-      && (startsWith(github.head_ref, 'claude/') || startsWith(github.head_ref, 'agy/'))
+      && (startsWith(github.head_ref, 'claude/') || startsWith(github.head_ref, 'agy/') || startsWith(github.head_ref, 'grok/'))
       && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15

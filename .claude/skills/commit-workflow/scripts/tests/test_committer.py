@@ -105,12 +105,17 @@ def test_manifest_sync_and_local_imports(repo):
     (repo / "pyproject.toml").write_text('[project]\nname = "x"\ndependencies = ["pytest==9.1.1", "httpx==0.28.1"]\n')
     (repo / "helper.py").write_text("X = 1\n")
     (repo / "app.py").write_text("import sys\nimport helper\nimport pytest\n")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "scripts"))
+    import write_cursor_rules as w  # noqa: E402
+
+    w.write_cursor_rules(repo)
     issues = c.find_dependency_issues(["app.py", "helper.py"], repo)
     assert len(issues) == 1
     assert "httpx" in issues[0]
     (rules_dir / "python-environment.md").write_text(
         '# Rule\n```toml\n[project]\nname = "x"\ndependencies = ["pytest==9.1.1", "httpx==0.28.1"]\n```\n'
     )
+    w.write_cursor_rules(repo)
     assert c.find_dependency_issues(["app.py", "helper.py"], repo) == []
 
 
@@ -121,19 +126,44 @@ def test_rule_index_sync_between_claude_and_agents_md(repo):
     (repo / "CLAUDE.md").write_text("# Index\n")
     (repo / ".agent").mkdir()
 
-    # 缺 AGENTS.md、殘留 .agent/、CLAUDE.md 漏索引 → 3 項問題
-    assert len(c.find_rule_sync_issues(repo)) == 3
+    # 缺 AGENTS.md、殘留 .agent/、CLAUDE.md 漏索引，外加尚未產生的 .mdc
+    start_issues = c.find_rule_sync_issues(repo)
+    assert "缺少根目錄 AGENTS.md（Antigravity 入口，需指向 CLAUDE.md）" in start_issues
+    assert ".agent/ 已廢除，請移除並改用根目錄 AGENTS.md 指向 CLAUDE.md" in start_issues
+    assert ".claude/rules/gcp-free-tier.md 尚未加入 CLAUDE.md 索引中" in start_issues
 
     (repo / ".agent").rmdir()
     (repo / "AGENTS.md").write_text("# Bridge\n")  # 未指向 CLAUDE.md
     (repo / "CLAUDE.md").write_text("# Index\n- @[.claude/rules/gcp-free-tier.md]\n")
-    assert c.find_rule_sync_issues(repo) == [
-        "AGENTS.md 必須指向 CLAUDE.md",
-        ".claude/rules/gcp-free-tier.md 尚未加入 AGENTS.md 規則摘要",
-    ]
+    mid_issues = c.find_rule_sync_issues(repo)
+    assert "AGENTS.md 必須指向 CLAUDE.md" in mid_issues
+    assert ".claude/rules/gcp-free-tier.md 尚未加入 AGENTS.md 規則摘要" in mid_issues
 
     (repo / "AGENTS.md").write_text("- @[CLAUDE.md](CLAUDE.md)\n")  # 未摘要規則
-    assert c.find_rule_sync_issues(repo) == [".claude/rules/gcp-free-tier.md 尚未加入 AGENTS.md 規則摘要"]
+    assert ".claude/rules/gcp-free-tier.md 尚未加入 AGENTS.md 規則摘要" in c.find_rule_sync_issues(repo)
 
     (repo / "AGENTS.md").write_text("- @[CLAUDE.md](CLAUDE.md)\n- gcp-free-tier.md：摘要\n")
+    issues = c.find_rule_sync_issues(repo)
+    assert any("gcp-free-tier.mdc" in i for i in issues)
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "scripts"))
+    import write_cursor_rules as w  # noqa: E402
+
+    w.write_cursor_rules(repo)
     assert c.find_rule_sync_issues(repo) == []
+
+
+def test_cursor_rule_drift_blocks_rule_sync(repo):
+    claude_rules = repo / ".claude" / "rules"
+    claude_rules.mkdir(parents=True, exist_ok=True)
+    (claude_rules / "gcp-free-tier.md").write_text("# GCP\n")
+    (repo / "CLAUDE.md").write_text("# Index\n- @[.claude/rules/gcp-free-tier.md]\n")
+    (repo / "AGENTS.md").write_text("- @[CLAUDE.md](CLAUDE.md)\n- gcp-free-tier.md：摘要\n")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "scripts"))
+    import write_cursor_rules as w  # noqa: E402
+
+    w.write_cursor_rules(repo)
+    dest = repo / ".cursor" / "rules" / "gcp-free-tier.mdc"
+    dest.write_text(dest.read_text(encoding="utf-8") + "\n手改\n", encoding="utf-8")
+    issues = c.find_rule_sync_issues(repo)
+    assert any("不一致" in i for i in issues)
