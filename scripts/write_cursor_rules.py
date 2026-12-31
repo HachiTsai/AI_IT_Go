@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""從 `.claude/rules/*.md` 產生 Grok Build 用的 `.cursor/rules/*.mdc`。
+"""從 `.claude/rules/*.md` 產生 `.cursor/rules/*.mdc`。
 
+Grok Build 與 agy 都讀 `.cursor/rules/*.mdc`（由 `.claude/rules` 產生，不要手改）。
 Grok Build 代理視窗與雲端代理只把 `.mdc` 當專案規則，且規則裡的 `@file` 不會載入內容，
 所以每份 `.mdc` 必須放入規則全文。不要手改 `.cursor/rules/`，改完正本後執行：
 

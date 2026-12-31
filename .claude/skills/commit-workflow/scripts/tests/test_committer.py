@@ -128,23 +128,27 @@ def test_rule_index_sync_between_claude_and_agents_md(repo):
 
     # 缺 AGENTS.md、殘留 .agent/、CLAUDE.md 漏索引，外加尚未產生的 .mdc
     start_issues = c.find_rule_sync_issues(repo)
-    assert "缺少根目錄 AGENTS.md（Antigravity 入口，需指向 CLAUDE.md）" in start_issues
-    assert ".agent/ 已廢除，請移除並改用根目錄 AGENTS.md 指向 CLAUDE.md" in start_issues
+    assert "缺少根目錄 AGENTS.md（Antigravity 入口，需指向 .cursor/rules/*.mdc）" in start_issues
+    assert ".agent/ 已廢除，請移除並改用根目錄 AGENTS.md 指向 .cursor/rules/*.mdc" in start_issues
     assert ".claude/rules/gcp-free-tier.md 尚未加入 CLAUDE.md 索引中" in start_issues
 
     (repo / ".agent").rmdir()
-    (repo / "AGENTS.md").write_text("# Bridge\n")  # 未指向 CLAUDE.md
+    (repo / "AGENTS.md").write_text("# Bridge\n")  # 未指向 .cursor/rules
     (repo / "CLAUDE.md").write_text("# Index\n- @[.claude/rules/gcp-free-tier.md]\n")
     mid_issues = c.find_rule_sync_issues(repo)
-    assert "AGENTS.md 必須指向 CLAUDE.md" in mid_issues
-    assert ".claude/rules/gcp-free-tier.md 尚未加入 AGENTS.md 規則摘要" in mid_issues
+    assert ".cursor/rules/gcp-free-tier.mdc 尚未加入 AGENTS.md" in mid_issues
 
-    (repo / "AGENTS.md").write_text("- @[CLAUDE.md](CLAUDE.md)\n")  # 未摘要規則
-    assert ".claude/rules/gcp-free-tier.md 尚未加入 AGENTS.md 規則摘要" in c.find_rule_sync_issues(repo)
+    (repo / "AGENTS.md").write_text("- @[CLAUDE.md](CLAUDE.md)\n")  # 仍走 CLAUDE.md
+    claude_bridge_issues = c.find_rule_sync_issues(repo)
+    assert "AGENTS.md 不可再透過 CLAUDE.md 取得規則，請直接列出 .cursor/rules/*.mdc" in claude_bridge_issues
+    assert ".cursor/rules/gcp-free-tier.mdc 尚未加入 AGENTS.md" in claude_bridge_issues
 
-    (repo / "AGENTS.md").write_text("- @[CLAUDE.md](CLAUDE.md)\n- gcp-free-tier.md：摘要\n")
+    (repo / "AGENTS.md").write_text("- [gcp-free-tier.md](.claude/rules/gcp-free-tier.md)\n")
+    assert "AGENTS.md 不可再指向 .claude/rules/，請改指向 .cursor/rules/*.mdc" in c.find_rule_sync_issues(repo)
+
+    (repo / "AGENTS.md").write_text("- @[.cursor/rules/gcp-free-tier.mdc](.cursor/rules/gcp-free-tier.mdc)\n")
     issues = c.find_rule_sync_issues(repo)
-    assert any("gcp-free-tier.mdc" in i for i in issues)
+    assert any("gcp-free-tier.mdc" in i and "不一致" not in i and "尚未加入 AGENTS.md" not in i for i in issues)
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "scripts"))
     import write_cursor_rules as w  # noqa: E402
@@ -158,7 +162,7 @@ def test_cursor_rule_drift_blocks_rule_sync(repo):
     claude_rules.mkdir(parents=True, exist_ok=True)
     (claude_rules / "gcp-free-tier.md").write_text("# GCP\n")
     (repo / "CLAUDE.md").write_text("# Index\n- @[.claude/rules/gcp-free-tier.md]\n")
-    (repo / "AGENTS.md").write_text("- @[CLAUDE.md](CLAUDE.md)\n- gcp-free-tier.md：摘要\n")
+    (repo / "AGENTS.md").write_text("- @[.cursor/rules/gcp-free-tier.mdc](.cursor/rules/gcp-free-tier.mdc)\n")
     sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "scripts"))
     import write_cursor_rules as w  # noqa: E402
 

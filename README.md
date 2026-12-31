@@ -7,8 +7,9 @@
 | 路徑 | 說明 |
 | :--- | :--- |
 | `.claude/rules/` | 唯一真實來源之模組化規則庫（含 GCP 免費額度、CLI 工具、Python 依賴同步、提交流程規範） |
+| `.cursor/rules/` | Grok Build 與 agy 讀取的規則全文；由腳本從 `.claude/rules/` 產生，不要手改 |
 | `.claude/skills/commit-workflow/` | 結構化 Git 提交流程 skill，含 `committer.py`（附敏感檔、依賴與規則索引同步檢查）與測試 |
-| `AGENTS.md` | Antigravity 轉接入口，指向 `CLAUDE.md`（規則索引唯一維護處）並提醒先測試後提交 |
+| `AGENTS.md` | Antigravity 轉接入口。agy 讀 `.cursor/rules/*.mdc`（由 `.claude/rules` 產生，不要手改）；並提醒先測試後提交 |
 | `CLAUDE.md` | Claude 專案規範入口索引（自動引用 `.claude/rules/`） |
 | `knowledge/wiki/agy-session.md` | Slack、GCP 與 GitHub 環境與監控完整配置指南 |
 | `knowledge/wiki/google-news-antigravity.md` | Google 新聞 RSS × NotebookLM 零費用自動化指南與 Runbook |

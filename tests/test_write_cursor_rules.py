@@ -119,3 +119,17 @@ def test_repo_cursor_rules_match_claude_rules():
             continue
         globs = fm.get("globs")
         assert globs, f"{mdc.name} 不是 alwaysApply 時必須有 globs"
+
+
+def test_repo_agents_md_points_to_cursor_rules():
+    """agy 轉接檔必須指向產生後的 .cursor/rules/*.mdc，不可再走 CLAUDE.md 或 .claude/rules。"""
+    agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert "agy 讀 `.cursor/rules/*.mdc`" in agents
+    assert "@[CLAUDE.md]" not in agents
+    assert "](CLAUDE.md)" not in agents
+    assert "](.claude/rules/" not in agents
+    assert "@.claude/rules/" not in agents
+    for rf in sorted((REPO_ROOT / ".claude" / "rules").glob("*.md")):
+        mdc_rel = f".cursor/rules/{rf.stem}.mdc"
+        assert mdc_rel in agents, mdc_rel
+        assert (REPO_ROOT / mdc_rel).is_file(), mdc_rel
