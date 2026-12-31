@@ -179,29 +179,32 @@ def _cursor_sync_issues(repo_root: Path) -> List[str]:
 
 
 def find_rule_sync_issues(repo_root: Path = Path(".")) -> List[str]:
-    """Verify .claude/rules/*.md are indexed in CLAUDE.md and summarized in AGENTS.md, AGENTS.md exists and points to CLAUDE.md, and .cursor/rules/*.mdc match the Claude originals."""
+    """Verify .claude/rules/*.md are indexed in CLAUDE.md, AGENTS.md points at .cursor/rules/*.mdc, and those .mdc files match the Claude originals."""
     issues: List[str] = []
     claude_rules = repo_root / ".claude" / "rules"
     agents_md = repo_root / "AGENTS.md"
     claude_md = repo_root / "CLAUDE.md"
 
     if (repo_root / ".agent").exists():
-        issues.append(".agent/ 已廢除，請移除並改用根目錄 AGENTS.md 指向 CLAUDE.md")
+        issues.append(".agent/ 已廢除，請移除並改用根目錄 AGENTS.md 指向 .cursor/rules/*.mdc")
     agents_text = ""
     if agents_md.is_file():
         agents_text = agents_md.read_text(encoding="utf-8", errors="replace")
-        if "CLAUDE.md" not in agents_text:
-            issues.append("AGENTS.md 必須指向 CLAUDE.md")
+        if "](.claude/rules/" in agents_text or "@.claude/rules/" in agents_text:
+            issues.append("AGENTS.md 不可再指向 .claude/rules/，請改指向 .cursor/rules/*.mdc")
+        if "@[CLAUDE.md]" in agents_text or "](CLAUDE.md)" in agents_text:
+            issues.append("AGENTS.md 不可再透過 CLAUDE.md 取得規則，請直接列出 .cursor/rules/*.mdc")
     elif claude_md.is_file():
-        issues.append("缺少根目錄 AGENTS.md（Antigravity 入口，需指向 CLAUDE.md）")
+        issues.append("缺少根目錄 AGENTS.md（Antigravity 入口，需指向 .cursor/rules/*.mdc）")
 
     if claude_rules.is_dir() and claude_md.is_file():
         claude_text = claude_md.read_text(encoding="utf-8", errors="replace")
         for rf in sorted(claude_rules.glob("*.md")):
             if rf.name not in claude_text:
                 issues.append(f".claude/rules/{rf.name} 尚未加入 CLAUDE.md 索引中")
-            if agents_md.is_file() and rf.name not in agents_text:
-                issues.append(f".claude/rules/{rf.name} 尚未加入 AGENTS.md 規則摘要")
+            mdc_rel = f".cursor/rules/{rf.stem}.mdc"
+            if agents_md.is_file() and mdc_rel not in agents_text:
+                issues.append(f"{mdc_rel} 尚未加入 AGENTS.md")
     issues.extend(_cursor_sync_issues(repo_root))
     return issues
 
@@ -444,7 +447,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         dep_issues = [] if args.allow_missing_deps else find_dependency_issues(files)
         if dep_issues and (args.message_file or args.auto_quick or args.check_only):
             print("❌ 發現未記錄或未同步的套件依賴／規則索引，已中止：", *dep_issues, sep="\n   - ", file=sys.stderr)
-            print("   請先同步更新 pyproject.toml、.claude/rules/、CLAUDE.md（及 AGENTS.md）並暫存，或加 --allow-missing-deps 略過。", file=sys.stderr)
+            print("   請先同步更新 pyproject.toml、.claude/rules/、CLAUDE.md、.cursor/rules/（及 AGENTS.md 對 .cursor/rules/*.mdc 的指向）並暫存，或加 --allow-missing-deps 略過。", file=sys.stderr)
             return 1
 
         if args.check_only:
