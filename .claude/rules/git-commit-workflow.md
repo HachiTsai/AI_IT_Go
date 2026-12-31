@@ -8,7 +8,7 @@
    - 所有變更（包括功能開發、重構、工具、文件與規範）都在指定的分支上 commit 並推送，向 `main` 發起 Pull Request。
    - PR 的 GitHub Actions CI（`lint-and-tests`：`ruff check .` 與 `pytest`）全綠後才可合併，失敗需立刻修正。
    - **禁止直接 push 到 `main` 分支**。
-   - `claude/*`、`agy/*` 的 PR 在 `lint-and-tests` 通過後，由 `ci.yml` 的 `auto-merge` job 自動合併（草稿會先轉正式）。Agent 不需手動合併；合併後確認 `main` 的 CI 通過並清理本機分支。
+   - `claude/*`、`agy/*`、`grok/*` 的 PR 在 `lint-and-tests` 通過後，由 `ci.yml` 的 `auto-merge` job 自動合併（草稿會先轉正式）。Agent 不需手動合併；合併後確認 `main` 的 CI 通過並清理本機分支。
    - 推送前就要確認內容可以合併：開 PR 後 CI 一綠就會併入 `main`。需要使用者先同意的變更，取得同意後才推送。
 2. **合併方式一律採用 Merge Commit**：
    - 不使用 squash、不使用 rebase，保留分支上每個 commit 的完整訊息與歷程，便於以 `git log --grep` 追溯歷史決策。
@@ -40,7 +40,7 @@
 
 - **受保護分支攔截**：要推送時若目前在 `main`，腳本中止（`--no-push` 本機提交不受限）。
 - **敏感檔案攔截**：暫存區若包含 `.env*`、憑證私鑰、`credentials.json` 等檔案，腳本將自動中止並阻擋提交（可加 `--allow-sensitive` 解除）。
-- **Python 依賴與規則同步攔截**：AST 自動分析暫存 Python 檔的 `import` 是否登記於 `pyproject.toml`，並驗證 `pyproject.toml` 與 `.claude/rules/python-environment.md` 是否 100% 同步（可加 `--allow-missing-deps` 略過）。
+- **Python 依賴與規則同步攔截**：AST 自動分析暫存 Python 檔的 `import` 是否登記於 `pyproject.toml`，並驗證 `pyproject.toml` 與 `.claude/rules/python-environment.md` 是否 100% 同步；同時檢查 `.cursor/rules/*.mdc` 是否與 `.claude/rules/*.md` 全文一致（可加 `--allow-missing-deps` 略過）。`.mdc` 由 `python scripts/write_cursor_rules.py --write` 產生，不要手改。
 
 ## 5. 禁止事項
 
