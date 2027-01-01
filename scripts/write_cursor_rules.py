@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""從 `.claude/rules/*.md` 產生 `.cursor/rules/*.mdc`。
+"""從 `.agents/rules/*.md` 產生 `.cursor/rules/*.mdc`。
 
-Grok Build 與 agy 都讀 `.cursor/rules/*.mdc`（由 `.claude/rules` 產生，不要手改）。
+Grok Build 與 agy 都讀 `.cursor/rules/*.mdc`（由 `.agents/rules` 產生，不要手改）。
 Grok Build 代理視窗與雲端代理只把 `.mdc` 當專案規則，且規則裡的 `@file` 不會載入內容，
 所以每份 `.mdc` 必須放入規則全文。不要手改 `.cursor/rules/`，改完正本後執行：
 
@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional, Sequence
 
-# 六份正本都沒有 Claude `paths`。GCP、提交、專案流程與知識庫安全界線即使沒打開對應檔也要生效，
+# 六份正本都沒有路徑限定。GCP、提交、專案流程與知識庫安全界線即使沒打開對應檔也要生效，
 # 因此全部 alwaysApply。若之後某份改成路徑限定，把 glob 寫進這裡；以 * 開頭的值必須加引號。
 RULE_GLOBS: dict[str, tuple[str, ...]] = {}
 
@@ -50,9 +50,9 @@ def format_globs_line(globs: Sequence[str]) -> str:
     return f"globs: {_yaml_quote(', '.join(globs))}"
 
 
-def render_cursor_rule(filename: str, claude_text: str) -> str:
-    """Build one `.mdc` from a Claude rule. Body is the full original text."""
-    body = _rule_body(claude_text)
+def render_cursor_rule(filename: str, rule_text: str) -> str:
+    """Build one `.mdc` from an agents rule. Body is the full original text after front matter."""
+    body = _rule_body(rule_text)
     title = _rule_title(body)
     stem = Path(filename).stem
     globs = RULE_GLOBS.get(stem, ())
@@ -71,9 +71,9 @@ def render_cursor_rule(filename: str, claude_text: str) -> str:
 
 
 def write_cursor_rules(repo_root: Path) -> List[str]:
-    """Write `.cursor/rules/*.mdc` from `.claude/rules/*.md` and drop stale `.mdc` files."""
+    """Write `.cursor/rules/*.mdc` from `.agents/rules/*.md` and drop stale `.mdc` files."""
     written: List[str] = []
-    rules_dir = repo_root / ".claude" / "rules"
+    rules_dir = repo_root / ".agents" / "rules"
     cursor_rules = repo_root / ".cursor" / "rules"
     cursor_rules.mkdir(parents=True, exist_ok=True)
     expected = set()
@@ -91,11 +91,11 @@ def write_cursor_rules(repo_root: Path) -> List[str]:
 
 
 def find_cursor_sync_issues(repo_root: Path) -> List[str]:
-    """Return problems when `.cursor/rules/*.mdc` drift from `.claude/rules/*.md`."""
+    """Return problems when `.cursor/rules/*.mdc` drift from `.agents/rules/*.md`."""
     issues: List[str] = []
-    claude_rules = repo_root / ".claude" / "rules"
+    agents_rules = repo_root / ".agents" / "rules"
     cursor_rules = repo_root / ".cursor" / "rules"
-    rule_files = sorted(claude_rules.glob("*.md")) if claude_rules.is_dir() else []
+    rule_files = sorted(agents_rules.glob("*.md")) if agents_rules.is_dir() else []
     expected_mdc = {f"{rf.stem}.mdc" for rf in rule_files}
 
     if cursor_rules.is_dir():
@@ -105,24 +105,24 @@ def find_cursor_sync_issues(repo_root: Path) -> List[str]:
             )
         for extra in sorted(cursor_rules.glob("*.mdc")):
             if extra.name not in expected_mdc:
-                issues.append(f".cursor/rules/{extra.name} 沒有對應的 .claude/rules/{extra.stem}.md")
+                issues.append(f".cursor/rules/{extra.name} 沒有對應的 .agents/rules/{extra.stem}.md")
 
     for rf in rule_files:
         dest = cursor_rules / f"{rf.stem}.mdc"
         if not dest.is_file():
-            issues.append(f".claude/rules/{rf.name} 在 .cursor/rules/ 沒有對應的 {dest.name}；{WRITE_HINT}")
+            issues.append(f".agents/rules/{rf.name} 在 .cursor/rules/ 沒有對應的 {dest.name}；{WRITE_HINT}")
             continue
         actual = dest.read_text(encoding="utf-8", errors="replace")
         expected = render_cursor_rule(rf.name, rf.read_text(encoding="utf-8", errors="replace"))
         if actual != expected:
-            issues.append(f".cursor/rules/{dest.name} 與 .claude/rules/{rf.name} 不一致；{WRITE_HINT}")
+            issues.append(f".cursor/rules/{dest.name} 與 .agents/rules/{rf.name} 不一致；{WRITE_HINT}")
     return issues
 
 
 def main(argv: Optional[Sequence[str]] = None, repo_root: Optional[Path] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--write", action="store_true", help="從 .claude/rules 重產 .cursor/rules/*.mdc")
+    mode.add_argument("--write", action="store_true", help="從 .agents/rules 重產 .cursor/rules/*.mdc")
     mode.add_argument("--check", action="store_true", help="只檢查兩邊是否一致（預設）")
     args = parser.parse_args(argv)
     root = repo_root or repo_root_from_script()
@@ -133,9 +133,9 @@ def main(argv: Optional[Sequence[str]] = None, repo_root: Optional[Path] = None)
 
     issues = find_cursor_sync_issues(root)
     if issues:
-        print("❌ .claude/rules 與 .cursor/rules 不一致：", *issues, sep="\n  - ", file=sys.stderr)
+        print("❌ .agents/rules 與 .cursor/rules 不一致：", *issues, sep="\n  - ", file=sys.stderr)
         return 1
-    print("✅ .cursor/rules/*.mdc 與 .claude/rules/*.md 一致。")
+    print("✅ .cursor/rules/*.mdc 與 .agents/rules/*.md 一致。")
     return 0
 
 

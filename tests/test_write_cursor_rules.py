@@ -1,4 +1,4 @@
-"""Grok Build `.cursor/rules/*.mdc` 由 `.claude/rules/*.md` 產生，且必須保持全文一致。"""
+"""Grok Build `.cursor/rules/*.mdc` 由 `.agents/rules/*.md` 產生，且必須保持全文一致。"""
 from __future__ import annotations
 
 import importlib.util
@@ -21,7 +21,7 @@ def load_mod():
 
 
 def _write_rule(repo: Path, name: str, body: str) -> Path:
-    rules = repo / ".claude" / "rules"
+    rules = repo / ".agents" / "rules"
     rules.mkdir(parents=True, exist_ok=True)
     path = rules / name
     path.write_text(body, encoding="utf-8")
@@ -39,6 +39,16 @@ def test_render_always_apply_copies_full_body():
     assert meta["description"] == "GCP 永久免費額度（Always Free Tier）作業規範"
     assert "globs" not in meta
     assert "必須使用 us-central1。" in body
+    assert body.lstrip("\n").startswith("# GCP")
+
+
+def test_render_strips_agents_front_matter():
+    mod = load_mod()
+    source = '---\ntrigger: always_on\ndescription: "GCP"\n---\n\n# GCP\n\n免費額度。\n'
+    rendered = mod.render_cursor_rule("gcp-free-tier.md", source)
+    body = rendered.split("---\n", 2)[2]
+    assert "trigger:" not in body
+    assert "免費額度。" in body
     assert body.lstrip("\n").startswith("# GCP")
 
 
@@ -102,19 +112,19 @@ def test_cli_check_exits_nonzero_on_drift(tmp_path):
     assert mod.main(["--check"], repo_root=tmp_path) == 0
 
 
-def test_repo_cursor_rules_match_claude_rules():
+def test_repo_cursor_rules_match_agents_rules():
     mod = load_mod()
     issues = mod.find_cursor_sync_issues(REPO_ROOT)
     assert issues == [], issues
-    expected = {p.stem + ".mdc" for p in (REPO_ROOT / ".claude" / "rules").glob("*.md")}
+    expected = {p.stem + ".mdc" for p in (REPO_ROOT / ".agents" / "rules").glob("*.md")}
     actual = {p.name for p in (REPO_ROOT / ".cursor" / "rules").glob("*.mdc")}
     assert actual == expected
     for mdc in sorted((REPO_ROOT / ".cursor" / "rules").glob("*.mdc")):
         text = mdc.read_text(encoding="utf-8")
         fm = yaml.safe_load(text.split("---\n", 2)[1])
-        source = (REPO_ROOT / ".claude" / "rules" / f"{mdc.stem}.md").read_text(encoding="utf-8")
+        source = (REPO_ROOT / ".agents" / "rules" / f"{mdc.stem}.md").read_text(encoding="utf-8")
         body = text.split("---\n", 2)[2]
-        assert source.strip() in body
+        assert mod._rule_body(source).strip() in body
         if fm.get("alwaysApply") is True:
             continue
         globs = fm.get("globs")
@@ -122,14 +132,17 @@ def test_repo_cursor_rules_match_claude_rules():
 
 
 def test_repo_agents_md_points_to_cursor_rules():
-    """agy 轉接檔必須指向產生後的 .cursor/rules/*.mdc，不可再走 CLAUDE.md 或 .claude/rules。"""
+    """入口必須指向產生後的 .cursor/rules/*.mdc，不可再走 CLAUDE.md 或 .claude/rules。"""
     agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "agy 讀 `.cursor/rules/*.mdc`" in agents
+    assert "Grok Build 讀本檔與 `.cursor/rules/*.mdc`" in agents
     assert "@[CLAUDE.md]" not in agents
     assert "](CLAUDE.md)" not in agents
     assert "](.claude/rules/" not in agents
     assert "@.claude/rules/" not in agents
-    for rf in sorted((REPO_ROOT / ".claude" / "rules").glob("*.md")):
+    assert not (REPO_ROOT / "CLAUDE.md").exists()
+    assert not (REPO_ROOT / ".claude").exists()
+    for rf in sorted((REPO_ROOT / ".agents" / "rules").glob("*.md")):
         mdc_rel = f".cursor/rules/{rf.stem}.mdc"
         assert mdc_rel in agents, mdc_rel
         assert (REPO_ROOT / mdc_rel).is_file(), mdc_rel
+        assert rf.name in agents, rf.name
