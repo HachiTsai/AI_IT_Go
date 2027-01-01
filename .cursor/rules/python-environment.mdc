@@ -18,7 +18,8 @@ alwaysApply: true
 
   - 執行任何 Python 腳本、`pytest`、`ruff` 或 `pyright` 時，優先指定該環境的直譯器與執行檔（`.venv/bin/python`）。
 - **雲端環境（Grok / Linux 容器）**：
-  - 使用專案目錄下的 `.venv`（或家目錄 `~/.venv`），由 Setup Script 或 `scripts/init.sh` 自動以 `uv` 建立（`uv pip install --python .venv/bin/python -r pyproject.toml`）。
+  - 使用專案目錄下的 `.venv`。Cloud Agent 安裝走 `.cursor/install.sh`：必須是 Python 3.14，只依 `uv.lock` 執行 `uv sync --locked`，不安裝未鎖定套件，也不讀取 `GCP_SA_KEY` 或其他密鑰。
+  - `scripts/init.sh` 仍可供本機或手動初始化；其中的 GCP 認證是選用，沒有 `GCP_SA_KEY` 時應略過。
 
 ## 2. 單一依賴來源與雙向同步鐵律
 
@@ -50,7 +51,6 @@ dependencies = [
     "markdown==3.11.4",
     "typer==0.27.3",
     # AI
-    "anthropic==1.13.0",
     "mcp==2.3.0",
     "tenacity==9.2.1",
     "numpy==2.5.4",

@@ -14,6 +14,7 @@
 | `knowledge/wiki/google-news-antigravity.md` | Google 新聞 RSS × NotebookLM 零費用自動化指南與 Runbook |
 | `pyproject.toml` | Python 3.14 單一依賴來源與工具配置（與 `.agents/rules/python-environment.md` 同步） |
 | `scripts/init.sh` | 專案環境自動初始化腳本（GCP 認證與 `.venv` 建置） |
+| `.cursor/environment.json` | Cloud Agent 環境；安裝腳本是 `.cursor/install.sh`（Python 3.14、`uv sync --locked`、不需密鑰） |
 
 ## 使用方式
 

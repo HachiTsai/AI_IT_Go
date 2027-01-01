@@ -16,7 +16,6 @@ dependencies = [
     "markdown==3.11.4",
     "typer==0.27.3",
     # AI
-    "anthropic==1.13.0",
     "mcp==2.3.0",
     "tenacity==9.2.1",
     "numpy==2.5.4",

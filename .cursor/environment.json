@@ -1,0 +1,4 @@
+{
+  "name": "AI_IT_Go",
+  "install": "bash .cursor/install.sh"
+}
