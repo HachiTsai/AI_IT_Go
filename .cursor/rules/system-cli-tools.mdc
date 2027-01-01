@@ -5,7 +5,7 @@ alwaysApply: true
 
 # 系統層級 CLI 工具盤點與安裝規範
 
-本規則定義跨專案通用的系統層級 CLI 工具清單、執行檔路徑與標準安裝指令。當 Agent 在本機（macOS）或雲端（Claude Web / Linux 容器）執行任務時，應優先使用下列標準工具與路徑。
+本規則定義跨專案通用的系統層級 CLI 工具清單、執行檔路徑與標準安裝指令。當 Agent 在本機（macOS）或雲端（Grok / Linux 容器）執行任務時，應優先使用下列標準工具與路徑。
 
 ---
 
@@ -48,9 +48,9 @@ gcloud components install alpha beta --quiet
 
 ---
 
-## 3. 雲端容器環境（Claude Web / Linux）自動安裝片段
+## 3. 雲端容器環境（Grok / Linux）自動安裝片段
 
-在無頭 Linux 容器（如 Claude Web Setup Script）中，若未內建 `uv` 與 `gcloud`，標準安裝與認證片段如下：
+在無頭 Linux 容器（如雲端 Agent 的 Setup Script）中，若未內建 `uv` 與 `gcloud`，標準安裝與認證片段如下：
 
 ```bash
 # 1) 自動安裝 uv

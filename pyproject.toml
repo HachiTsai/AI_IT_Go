@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = [".claude/skills/commit-workflow/scripts/tests", ".claude/skills/study-notes/scripts/tests", "tests"]
+testpaths = [".agents/skills/commit-workflow/scripts/tests", ".agents/skills/study-notes/scripts/tests", "tests"]
 
 [tool.ruff]
 line-length = 120
